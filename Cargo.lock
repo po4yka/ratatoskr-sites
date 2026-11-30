@@ -1749,7 +1749,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "thiserror",
 ]
 
@@ -1858,7 +1858,7 @@ dependencies = [
  "serde",
  "serde_jcs",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "sqlx",
  "tar",
  "tempfile",
@@ -1894,7 +1894,7 @@ dependencies = [
  "ratatoskr-sites-persistence",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "sqlx",
  "tar",
  "tempfile",
@@ -1922,7 +1922,7 @@ dependencies = [
  "ratatoskr-sites-contracts",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "tempfile",
  "thiserror",
  "tokio",
@@ -1937,7 +1937,7 @@ name = "ratatoskr-sites-manifest"
 version = "0.1.0"
 dependencies = [
  "ratatoskr-sites-contracts",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "thiserror",
  "toml",
 ]
@@ -1963,7 +1963,7 @@ dependencies = [
  "ratatoskr-sites-publications",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "thiserror",
  "unicode-normalization",
 ]
@@ -1978,7 +1978,7 @@ dependencies = [
  "ratatoskr-sites-contracts",
  "ratatoskr-sites-publications",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "thiserror",
 ]
 
@@ -2393,9 +2393,9 @@ dependencies = [
 
 [[package]]
 name = "sha2"
-version = "0.11.2"
+version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b0e5c7d67bc53f435386b2130fdc900488c5703770f6d8a4633060e34288a27"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
@@ -2550,7 +2550,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "smallvec",
  "thiserror",
  "tokio",
@@ -2589,7 +2589,7 @@ dependencies = [
  "quote",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "sqlx-core",
  "sqlx-mysql",
  "sqlx-postgres",
@@ -2619,7 +2619,7 @@ dependencies = [
  "percent-encoding",
  "serde",
  "sha1",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "sqlx-core",
  "thiserror",
  "tracing",
@@ -2652,7 +2652,7 @@ dependencies = [
  "rand 0.10.4",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "smallvec",
  "sqlx-core",
  "stringprep",
