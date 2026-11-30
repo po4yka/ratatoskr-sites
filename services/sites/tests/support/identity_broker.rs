@@ -13,8 +13,8 @@ use uuid::Uuid;
 
 use super::Failure;
 
-/// `nats:2.15.0-alpine` as CI pins it in `.github/workflows/ci.yml`.
-const IMAGE: &str = "nats@sha256:ac8f88a6494bffc2c2a5289a0ca61cb28a9145c11ba5677cf24265d07f46d8d4";
+/// `nats:2.15.3-alpine` as CI pins it in `.github/workflows/ci.yml`.
+const IMAGE: &str = "nats@sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a";
 
 /// The placeholder of the public key in the vendored stanza.
 const PLACEHOLDER: &str = "UREPLACE_ME_WITH_THE_PUBLIC_NKEY_OF_RATATOSKR_SITES_XXXXXXXX";

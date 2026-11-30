@@ -41,7 +41,7 @@ port=55432
 docker run -d --name "$namespace-db" --label "ratatoskr.test=$namespace" --network host \
   -e POSTGRES_USER=sites -e POSTGRES_PASSWORD=sites -e POSTGRES_DB=sites \
   -e POSTGRES_INITDB_ARGS="--locale-provider=icu --icu-locale=und-x-icu --encoding=UTF8" \
-  postgres:17@sha256:e38411452a464af89e5adadb8d223bf53b898d47d6ef918b2d58c08707350449 -p "$port" >/dev/null
+  postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 -p "$port" >/dev/null
 owned+=("$namespace-db")
 for _ in $(seq 1 60); do
   if docker exec "$namespace-db" pg_isready -h 127.0.0.1 -p "$port" -U sites -d sites >/dev/null 2>&1; then break; fi

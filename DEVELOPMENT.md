@@ -27,7 +27,7 @@ JetStream. It reads `SITES_TEST_NATS_URL`, and the default is `nats://127.0.0.1:
 on a laptop:
 
 ```bash
-docker run -d --rm --name sites-nats -p 127.0.0.1:4222:4222 nats:2.15.0-alpine -js
+docker run -d --rm --name sites-nats -p 127.0.0.1:4222:4222 nats:2.15.3-alpine -js
 ```
 
 `outbox_relay.rs::outbox_relay_publishes_draft_changed` also needs Docker: it starts its own NATS
