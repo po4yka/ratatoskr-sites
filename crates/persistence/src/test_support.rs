@@ -10,7 +10,7 @@ use std::env;
 
 use secrecy::SecretString;
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
-use sqlx::{ConnectOptions as _, Executor as _};
+use sqlx::{AssertSqlSafe, ConnectOptions as _, Executor as _};
 use uuid::Uuid;
 
 use crate::{Database, PersistenceError};
@@ -65,13 +65,10 @@ impl TestDatabase {
         // The name comes from a UUID, so it cannot carry an injection; `PostgreSQL` has no bind
         // parameters for an identifier in DDL. The locale is stated, not inherited from template1,
         // and is byte-identical to compose.yaml and ci.yml.
-        pool.execute(
-            format!(
-                r#"create database "{name}" template template0
-                   locale_provider icu icu_locale 'und-x-icu' encoding 'UTF8'"#
-            )
-            .as_str(),
-        )
+        pool.execute(AssertSqlSafe(format!(
+            r#"create database "{name}" template template0
+               locale_provider icu icu_locale 'und-x-icu' encoding 'UTF8'"#
+        )))
         .await
         .map_err(PersistenceError::Query)?;
         pool.close().await;
@@ -127,9 +124,13 @@ impl TestDatabase {
             .connect(&admin_url())
             .await
             .map_err(PersistenceError::Connect)?;
-        pool.execute(format!(r#"drop database if exists "{}" with (force)"#, self.name).as_str())
-            .await
-            .map_err(PersistenceError::Query)?;
+        // The same UUID-derived name as in `create`, so it cannot carry an injection.
+        pool.execute(AssertSqlSafe(format!(
+            r#"drop database if exists "{}" with (force)"#,
+            self.name
+        )))
+        .await
+        .map_err(PersistenceError::Query)?;
         pool.close().await;
         Ok(())
     }

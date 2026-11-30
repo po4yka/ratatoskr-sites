@@ -47,27 +47,29 @@ ratatoskr-operation-contracts = { git = "https://github.com/po4yka/ratatoskr-con
 # No `migrate` feature: the schema is one file, `include_str!`d into the binary by
 # `ratatoskr-sites-persistence`, so a deployment cannot drift from its schema and there is no
 # ledger to record (development status: no migrations; a schema change edits `schema.sql` in place).
-sqlx = { version = "0.8.6", default-features = false, features = [
-    "runtime-tokio", "tls-rustls-ring", "postgres", "uuid",
+# `json`: sqlx 0.9 no longer turns on `sqlx::types::Json` with `postgres`; the deploy authority reads
+# a `jsonb` binding through it.
+sqlx = { version = "0.9.1", default-features = false, features = [
+    "runtime-tokio", "tls-rustls-ring", "postgres", "uuid", "json",
 ] }
 
 # ---- async runtime and HTTP ----
-tokio = { version = "1.46", features = ["rt-multi-thread", "macros", "signal", "net", "time", "sync", "fs", "io-util", "process"] }
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "signal", "net", "time", "sync", "fs", "io-util", "process"] }
 # Owner-approved SITE-028 process-group signals through safe Unix wrappers.
-nix = { version = "=0.30.1", default-features = false, features = ["signal"] }
+nix = { version = "=0.32.0", default-features = false, features = ["signal"] }
 axum  = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "tracing"] }
 
 # The HTTP client of the notes internal index route, on loopback. The versions of
 # ratatoskr-platform.
 http-body-util = "0.1.5"
-hyper          = { version = "1.11.0", features = ["client", "http1"] }
-hyper-util     = { version = "0.1.20", features = ["client-legacy", "tokio", "http1"] }
+hyper          = { version = "1.13.0", features = ["client", "http1"] }
+hyper-util     = { version = "0.1.21", features = ["client-legacy", "tokio", "http1"] }
 
 # ---- paths ----
 # The path key of ratatoskr-notes: NFC, then Unicode default case folding. A publication compares
 # folders with it, so `Private` excludes `private/x.md` as it does in notes. The versions of
 # ratatoskr-notes.
-unicode-normalization = { version = "0.1.25", default-features = false, features = ["std"] }
+unicode-normalization = { version = "0.1.26", default-features = false, features = ["std"] }
 caseless = "0.2.2"
 
 # ---- the release builder ----
@@ -83,7 +85,7 @@ html5ever = "0.40"
 
 # The RFC 8785 (JCS) form of the release document, whose SHA-256 is the release id (workspace
 # design D4).
-serde_jcs = "0.2"
+serde_jcs = "0.4"
 
 # ---- site bundles ----
 # The bundle archive of a deploy (workspace spec `site-bundles`): an uncompressed tar with
@@ -98,16 +100,16 @@ percent-encoding = "2.3"
 # ---- note bytes ----
 # The fresh SHA-256 of a note blob before it is used (workspace spec blob-references). RustCrypto,
 # pure Rust; sqlx already depends on it.
-sha2 = { version = "0.10", default-features = false, features = ["std"] }
+sha2 = { version = "0.11", default-features = false }
 
 # ---- the site manifest ----
 # `ratatoskr-site.toml` (contract `sites/site-manifest.v1`). The version of ratatoskr-contracts.
-toml = { version = "1.1", default-features = false, features = ["parse", "serde", "std"] }
+toml = { version = "1.2", default-features = false, features = ["parse", "serde", "std"] }
 
 # ---- the bus ----
 # The outbox relay publishes to JetStream under the SITES identity, with its own inbox prefix
 # (workspace spec fleet-bus-topology). The version of ratatoskr-notes.
-async-nats = "0.50.0"
+async-nats = "0.53.0"
 # The stop of the relay when the process stops.
 tokio-util = { version = "0.7", default-features = false, features = ["rt"] }
 # The message stream of a pull consumer. The version of ratatoskr-notes.
@@ -120,10 +122,10 @@ secrecy = { version = "0.10", features = ["serde"] }
 # ---- telemetry ----
 tracing            = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "registry", "env-filter", "fmt", "json", "ansi"] }
-metrics-exporter-prometheus = { version = "0.17", default-features = false }
+metrics-exporter-prometheus = { version = "0.18", default-features = false }
 
 # ---- identifiers, serialization and errors ----
-uuid       = { version = "1.11", features = ["v4", "v7", "serde"] }   # v4: the random source_ref of a note
+uuid       = { version = "1.29", features = ["v4", "v7", "serde"] }   # v4: the random source_ref of a note
 serde      = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror  = "2.0"

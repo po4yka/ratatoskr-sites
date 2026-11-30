@@ -14,7 +14,7 @@ use ratatoskr_sites_release::{
     Built, PublicationInput, SiteInput, may_publish_attachment, selected_notes,
 };
 use serde_json::Value;
-use sqlx::PgConnection;
+use sqlx::{AssertSqlSafe, PgConnection};
 use uuid::Uuid;
 
 /// One published file of a release and what its projection may keep.
@@ -284,10 +284,11 @@ impl Provenance {
         for page in &built.pages {
             let slug = page.page.slug.as_str();
             for table in ["release_pages", "release_search"] {
-                sqlx::query(&format!(
+                // `table` comes from the fixed list above, never from input.
+                sqlx::query(AssertSqlSafe(format!(
                     "update sites.{table} set publication_ids = $3 \
                      where release_id = $1 and slug = $2"
-                ))
+                )))
                 .bind(release_id)
                 .bind(slug)
                 .bind(self.page(slug))

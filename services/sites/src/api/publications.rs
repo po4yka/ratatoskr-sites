@@ -9,6 +9,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use ratatoskr_sites_contracts::{FrontmatterKey, PublicationId};
 use serde::{Deserialize, Serialize};
+use sqlx::AssertSqlSafe;
 use uuid::Uuid;
 
 use super::ApiState;
@@ -120,6 +121,9 @@ impl From<Row> for PublicationView {
 }
 
 /// The columns of [`PublicationView`].
+///
+/// The queries below splice it into their SQL text with `AssertSqlSafe`: it is a constant, not
+/// input.
 const COLUMNS: &str = "site_id, publication_id, connection_id, mode, release_mode, state, \
                        included_folders, excluded_folders, included_tags, frontmatter_allow";
 
@@ -137,10 +141,10 @@ pub(crate) async fn list(
     if !known {
         return Err(Fault::SiteNotFound);
     }
-    let rows: Vec<Row> = sqlx::query_as(&format!(
+    let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(format!(
         "select {COLUMNS} from sites.publications where site_id = $1 \
          order by publication_id limit $2"
-    ))
+    )))
     .bind(&site)
     .bind(MAX_LISTED)
     .fetch_all(pool)
@@ -154,9 +158,9 @@ pub(crate) async fn read(
     State(state): State<Arc<ApiState>>,
     Path((site, publication)): Path<(String, String)>,
 ) -> Result<Json<PublicationView>, Fault> {
-    let row: Option<Row> = sqlx::query_as(&format!(
+    let row: Option<Row> = sqlx::query_as(AssertSqlSafe(format!(
         "select {COLUMNS} from sites.publications where site_id = $1 and publication_id = $2"
-    ))
+    )))
     .bind(&site)
     .bind(&publication)
     .fetch_optional(state.database.pool())
@@ -185,7 +189,7 @@ pub(crate) async fn write(
     .bind(publication.as_str())
     .fetch_one(state.database.pool())
     .await?;
-    let written: Option<Row> = sqlx::query_as(&format!(
+    let written: Option<Row> = sqlx::query_as(AssertSqlSafe(format!(
         "insert into sites.publications (site_id, publication_id, connection_id, mode, \
          release_mode, state, included_folders, excluded_folders, included_tags, \
          frontmatter_allow, created_at) select site_id, $2, $3, $4, $5, 'active', $6, $7, $8, $9, \
@@ -197,7 +201,7 @@ pub(crate) async fn write(
          release_mode = excluded.release_mode, included_folders = excluded.included_folders, \
          excluded_folders = excluded.excluded_folders, included_tags = excluded.included_tags, \
          frontmatter_allow = excluded.frontmatter_allow returning {COLUMNS}"
-    ))
+    )))
     .bind(&site)
     .bind(publication.as_str())
     .bind(body.connection_id)

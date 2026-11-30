@@ -10,6 +10,7 @@ use axum::extract::{ConnectInfo, Path, State};
 use axum::http::HeaderMap;
 use ratatoskr_sites_contracts::{SiteId, SiteManifest};
 use serde::Serialize;
+use sqlx::AssertSqlSafe;
 use uuid::Uuid;
 
 use super::ApiState;
@@ -218,6 +219,9 @@ struct FailedBuild {
 }
 
 /// The RFC 3339 form of a `timestamptz` column, in UTC.
+///
+/// The queries below splice it, with a fixed column name, into their SQL text with
+/// `AssertSqlSafe`: neither part comes from input.
 const RFC3339: &str = "to_char({} at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')";
 
 /// `GET /v1/sites/{site}/releases`: the current release id, the releases and the failed builds,
@@ -240,20 +244,20 @@ pub(crate) async fn list_releases(
             .bind(&site)
             .fetch_optional(pool)
             .await?;
-    let releases: Vec<(String, String, i32)> = sqlx::query_as(&format!(
+    let releases: Vec<(String, String, i32)> = sqlx::query_as(AssertSqlSafe(format!(
         "select release_id, {}, page_count from sites.releases where site_id = $1 \
          order by built_at desc, release_id limit $2",
         RFC3339.replace("{}", "built_at")
-    ))
+    )))
     .bind(&site)
     .bind(MAX_LISTED)
     .fetch_all(pool)
     .await?;
-    let failed: Vec<(Uuid, String, String, String)> = sqlx::query_as(&format!(
+    let failed: Vec<(Uuid, String, String, String)> = sqlx::query_as(AssertSqlSafe(format!(
         "select operation_id, {}, code, message from sites.failed_builds where site_id = $1 \
          order by failed_at desc, operation_id limit $2",
         RFC3339.replace("{}", "failed_at")
-    ))
+    )))
     .bind(&site)
     .bind(MAX_LISTED)
     .fetch_all(pool)
