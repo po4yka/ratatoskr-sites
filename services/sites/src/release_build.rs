@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use ratatoskr_sites_contracts::{PublicationId, SiteId};
+use ratatoskr_sites_contracts::{PublicationId, Release, SiteId};
 use ratatoskr_sites_persistence::Database;
 use ratatoskr_sites_publications::{BuildError, IndexedFile, Publication, PublicationMode};
 use ratatoskr_sites_release::{Built, PublicationInput, SiteInput, build_release, selected_notes};
@@ -26,6 +26,22 @@ use crate::sites_blobs::SitesBlobs;
 /// `ratatoskr-notes` indexes (`RATATOSKR__FILES__MAX_FILE_BYTES`). A larger reference fails the
 /// build with `sites.blob_length` before anything is read.
 pub const MAX_NOTE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// The release document in its RFC 8785 form, and the release id: the lower-case hex SHA-256 of
+/// those bytes (workspace design D4). The test `release_id_golden` pins both for one document.
+///
+/// # Errors
+///
+/// `sites.page_invalid` when the document has no RFC 8785 form, for example an integer above
+/// 2^53 - 1 that a double cannot hold exactly.
+pub fn canonical_release(release: &Release) -> Result<(Vec<u8>, String), BuildError> {
+    let document = serde_jcs::to_vec(release).map_err(|error| BuildError {
+        class: ratatoskr_sites_release::PAGE_INVALID,
+        detail: error.to_string(),
+    })?;
+    let release_id = ratatoskr_sites_release::sha256_hex(&document);
+    Ok((document, release_id))
+}
 
 /// What starts a build.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -463,13 +479,8 @@ impl<I: NotesIndex> ReleaseBuilder<I> {
         built: &Built,
         provenance: &Provenance,
     ) -> Result<BuildOutcome, BuildFailure> {
-        let document = serde_jcs::to_vec(&built.release).map_err(|error| {
-            BuildFailure::Build(BuildError {
-                class: ratatoskr_sites_release::PAGE_INVALID,
-                detail: error.to_string(),
-            })
-        })?;
-        let release_id = ratatoskr_sites_release::sha256_hex(&document);
+        let (document, release_id) =
+            canonical_release(&built.release).map_err(BuildFailure::Build)?;
         let current: Option<String> =
             sqlx::query_scalar("select release_id from sites.current_releases where site_id = $1")
                 .bind(site_id)
