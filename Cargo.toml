@@ -28,20 +28,20 @@ ratatoskr-sites-release      = { version = "0.1.0", path = "crates/release" }
 # ---- fleet contracts ----
 # One revision for every `ratatoskr-*` git dependency: Cargo treats two revisions of one git
 # repository as two different crates, so a mixed pin would split the shared types in two.
-# 2c726027 is the one contracts revision of the whole fleet (workspace check
+# a742aed1 is the one contracts revision of the whole fleet (workspace check
 # every_rust_repository_resolves_one_contracts_revision). It holds `ratatoskr-sites-contracts`
 # (SITE-025, group 3): `sites/site-manifest.v1`, `sites/release.v1`, `sites/page.v1` and the site
 # messages.
-ratatoskr-identifiers     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6d0c927a2c21e54f93b2d293c809460d7119320f" }
-ratatoskr-sites-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6d0c927a2c21e54f93b2d293c809460d7119320f" }
+ratatoskr-identifiers     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
+ratatoskr-sites-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
 # The two notes events that the sites service consumes: `notes.file.changed.v1` and
 # `notes.vault.disconnected.v1` (workspace spec site-publications).
-ratatoskr-notes-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6d0c927a2c21e54f93b2d293c809460d7119320f" }
+ratatoskr-notes-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
 # The envelope of the outbox rows, and the operation report `platform.operation.reported.v1` of a
 # build (workspace spec site-publications, "A build is one operation of the sites lane").
-ratatoskr-event-envelope      = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6d0c927a2c21e54f93b2d293c809460d7119320f" }
-ratatoskr-error-contracts     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6d0c927a2c21e54f93b2d293c809460d7119320f" }
-ratatoskr-operation-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6d0c927a2c21e54f93b2d293c809460d7119320f" }
+ratatoskr-event-envelope      = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
+ratatoskr-error-contracts     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
+ratatoskr-operation-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
 
 # ---- persistence ----
 # No `migrate` feature: the schema is one file, `include_str!`d into the binary by
@@ -62,8 +62,8 @@ axum  = { version = "0.8", default-features = false, features = ["http1", "json"
 # The HTTP client of the notes internal index route, on loopback. The versions of
 # ratatoskr-platform.
 http-body-util = "0.1.5"
-hyper          = { version = "1.13.0", features = ["client", "http1"] }
-hyper-util     = { version = "0.1.21", features = ["client-legacy", "tokio", "http1"] }
+hyper          = { version = "1.13.1", features = ["client", "http1"] }
+hyper-util     = { version = "0.1.22", features = ["client-legacy", "tokio", "http1"] }
 
 # ---- paths ----
 # The path key of ratatoskr-notes: NFC, then Unicode default case folding. A publication compares
@@ -122,7 +122,7 @@ secrecy = { version = "0.10", features = ["serde"] }
 # ---- telemetry ----
 tracing            = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "registry", "env-filter", "fmt", "json", "ansi"] }
-metrics-exporter-prometheus = { version = "0.18", default-features = false }
+metrics-exporter-prometheus = { version = "0.19", default-features = false }
 
 # ---- identifiers, serialization and errors ----
 uuid       = { version = "1.29", features = ["v4", "v7", "serde"] }   # v4: the random source_ref of a note
@@ -134,7 +134,7 @@ thiserror  = "2.0"
 tempfile = "3"
 # The disposable identities of the broker test of the vendored SITES stanza. The version that
 # async-nats already locks.
-nkeys = "0.4.5"
+nkeys = "0.6.0"
 # `oneshot` on the domain router in the route tests. The version of ratatoskr-notes.
 tower = { version = "0.5", default-features = false, features = ["util"] }
 

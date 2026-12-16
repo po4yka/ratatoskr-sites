@@ -70,7 +70,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "https://raw.githubusercontent.com/po4yka/ratatoskr-contracts/6d0c927a2c21e54f93b2d293c809460d7119320f/schemas/json-schema/sites/release.v1.schema.json"
+                  "$ref": "https://raw.githubusercontent.com/po4yka/ratatoskr-contracts/a742aed1a60762d87cd07be516c56dd34564e0d2/schemas/json-schema/sites/release.v1.schema.json"
                 }
               }
             }
@@ -298,7 +298,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "https://raw.githubusercontent.com/po4yka/ratatoskr-contracts/6d0c927a2c21e54f93b2d293c809460d7119320f/schemas/json-schema/sites/page.v1.schema.json"
+                  "$ref": "https://raw.githubusercontent.com/po4yka/ratatoskr-contracts/a742aed1a60762d87cd07be516c56dd34564e0d2/schemas/json-schema/sites/page.v1.schema.json"
                 }
               }
             }
@@ -1042,7 +1042,7 @@
   "components": {
     "schemas": {
       "ErrorEnvelope": {
-        "$ref": "https://raw.githubusercontent.com/po4yka/ratatoskr-contracts/6d0c927a2c21e54f93b2d293c809460d7119320f/schemas/json-schema/core/error-envelope.v1.schema.json"
+        "$ref": "https://raw.githubusercontent.com/po4yka/ratatoskr-contracts/a742aed1a60762d87cd07be516c56dd34564e0d2/schemas/json-schema/core/error-envelope.v1.schema.json"
       },
       "SearchResults": {
         "type": "object",
