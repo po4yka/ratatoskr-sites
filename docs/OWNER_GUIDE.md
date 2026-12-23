@@ -122,6 +122,9 @@ capabilities = ["pages.read", "assets.read", "search.publication"]
 A manifest with another key, an unknown capability or a second hostname is refused with
 `sites.manifest_invalid`, and the refusal names the key or the value.
 
+To deploy the site to the host, the manifest also needs the table `[github_repository]` with the
+repository name and its numeric id. The `README.md` of `ratatoskr-site-sdk` shows how to read both.
+
 You submit the manifest in the web client. The last valid submission is the active manifest. A
 submission alone grants nothing: you approve the active manifest in the web client, and Platform
 keeps the approval. The approval names the SHA-256 of the manifest. You can withdraw the approval

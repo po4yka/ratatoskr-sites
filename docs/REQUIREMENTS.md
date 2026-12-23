@@ -14,5 +14,10 @@ store. This file lists them and does not restate them.
 | `postgres-provisioning` | The role `ratatoskr_sites` and the database URL of the deploy example. |
 | `fleet-bus-topology` | The `SITES` identity, its four durables, its inbox prefix, the sites upstream 8100 and the operator listener 9472. |
 
+The workspace changes `add-site-gateway-hosting` (`site-bundles`, `site-gateway`),
+`add-site-owner-editing-and-live` (`site-owner-editing`, `site-live-events`) and
+`bind-site-bundles-to-github` (`site-bundle-provenance`) add the requirements of the bundle store, the
+gateway, the draft routes and the bundle proof.
+
 Requirements that only this repository can see grow as specs in `openspec/specs/` from the changes
 that need them.

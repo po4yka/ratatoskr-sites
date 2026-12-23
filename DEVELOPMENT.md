@@ -16,8 +16,8 @@ The tests need PostgreSQL 17. `compose.yaml` starts it:
 docker compose up -d --wait
 ```
 
-The tests of `services/sites` that build a release (`release_build.rs`, `release_switch.rs`)
-create one database per test and drop it at the end. They read
+The tests of `services/sites` and `crates/deploys` that use the database create one database per
+test and drop it at the end. They read
 `SITES_TEST_DATABASE_URL`, and the default is `postgres://sites:sites@127.0.0.1:5432/sites`, the
 database that `compose.yaml` starts. If the postgres of another Ratatoskr repository uses port
 5432, stop it first or set `SITES_TEST_DATABASE_URL`.
@@ -95,6 +95,10 @@ validates the environment and binds nothing (exit 0 valid, exit 78 invalid).
 | `RATATOSKR__BLOBS__ROOT` | `/mnt/nvme/ratatoskr/blobs/ratatoskr-sites` | The pages and assets of each release. |
 | `RATATOSKR__BLOBS__NOTES_ROOT` | `/mnt/nvme/ratatoskr/blobs/ratatoskr-notes` | The note bytes, read only. |
 | `RATATOSKR__NOTES__BASE_URL` | `http://127.0.0.1:8099` | The notes domain listener; the build reads `GET /internal/connections/{connection}/files` there (30 s, at most 32 MiB). |
+| `RATATOSKR__DEPLOYS__ROOT` | `/mnt/nvme/ratatoskr/sites` | The sites tree: the bundles, the links and `site.json` of each site. |
+| `RATATOSKR__DEPLOYS__MAX_BUNDLE_BYTES` | `67108864` | The largest bundle, as the sum of its file sizes, at most 1 GiB. |
+| `RATATOSKR__DEPLOYS__RETENTION` | `5` | How many deploys a site keeps, 2 to 100. |
+| `RATATOSKR__DEPLOYS__VERIFIER__*` | none | The proof tools; see "Site bundle verifier" below. |
 | `RATATOSKR__SHUTDOWN__GRACE_SECONDS` | `10` | How long in-flight requests may take after SIGTERM, 1 to 60. |
 | `RATATOSKR__TELEMETRY__LOG_FORMAT` | `text` | `text` or `json`. |
 | `RATATOSKR__TELEMETRY__LOG_FILTER` | `info` | A tracing `EnvFilter` directive string. |

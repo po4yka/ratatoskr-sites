@@ -2,8 +2,9 @@
 
 > Status: target architecture, partly implemented. README.md under Project status lists what
 > exists. The cross-repository design is `ratatoskr-workspace` ADR-0011, `docs/NOTES_AND_SITES.md`
-> and the change `add-site-publications`, design D1 to D11. This file does not repeat it; it shows
-> where each part lives in this repository.
+> and the changes `add-site-publications`, `add-site-gateway-hosting`,
+> `add-site-owner-editing-and-live` and `bind-site-bundles-to-github`. This file does not repeat
+> them; it shows where each part lives in this repository.
 
 ## 1. Components
 
@@ -17,8 +18,10 @@
                              └──read/write─► /mnt/nvme/ratatoskr/blobs/ratatoskr-sites
 ```
 
-- One process, `ratatoskr-sites`, with two listeners: the domain API on 8100 and the operator plane
+- `ratatoskr-sites` is one process with two listeners: the domain API on 8100 and the operator plane
   on 9472.
+- `ratatoskr-sites-gateway` is a second process, not in the figure: the public listener on 8183 for
+  `cloudflared`, and the operator plane on 9473. It reads the sites tree and forwards `/_r/` to Edge.
 - One schema, `sites`, in the shared database `ratatoskr`. `schema.sql` is the whole schema.
 - The service reads note bytes from the notes blob root through the read group
   `ratatoskr-notes-blobs`, and writes the pages and assets of each release to its own blob root.
@@ -27,11 +30,13 @@
 
 | Package | Path | Holds |
 |---|---|---|
+| `ratatoskr-sites-manifest` | `crates/manifest` | The parse, the validation and the digest of a site manifest. |
 | `ratatoskr-sites-persistence` | `crates/persistence` | The pool, the embedded schema, the disposable test database. |
 | `ratatoskr-sites-publications` | `crates/publications` | The shape of the notes index, the selection of a publication, the slug of a page. |
-| `ratatoskr-sites-deploys` | `crates/deploys` | The receipt of a bundle archive, the deploy store, the activation of a deploy and the retention of old deploys (SITE-026). |
+| `ratatoskr-sites-deploys` | `crates/deploys` | The verification of a bundle proof, the receipt of a bundle archive, the deploy store, the activation of a deploy and the retention of old deploys (SITE-026). |
 | `ratatoskr-sites-release` | `crates/release` | The comment pass, the parser, the privacy filter, the page tree and HTML renderers, the HTML allowlist and the release document. It reads no file and no database. |
 | `ratatoskr-sites` | `services/sites` | Configuration, the process lifecycle, the operator plane, the release build, the release read, the outbox relay and the domain routes. |
+| `ratatoskr-sites-gateway` | `services/sites-gateway` | The host routing, the static files, the forwarding to Edge and the limits of the sites gateway. |
 
 The release builder runs in a fixed order: frontmatter and comments are cut from the text, the text
 is parsed into one tree, the privacy filter runs on that tree, and only the filtered tree reaches
@@ -64,6 +69,8 @@ through the group `ratatoskr-sites-bundles` and never writes it.
 └── .staging/<id>/             a receipt that runs; removed on a refusal
 ```
 
+- Before a receipt, the service verifies the signed provenance of the artifact and fetches it from the
+  approved repository (README.md, Verified site bundles).
 - A receipt checks the path rules of each entry of the archive before it writes a byte of it,
   hashes each file while it writes it into `.staging/`, checks the manifest at the end, and renames
   the staging directory to `bundles/<commit>` only when every check passed. A deploy is idempotent

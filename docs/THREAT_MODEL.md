@@ -6,6 +6,7 @@
   root and the index that `ratatoskr-notes` serves.
 - The notes that a publication does not select. They must never reach a release.
 - The releases, their pages, assets and search index in the sites blob root and the `sites` schema.
+- The site bundles and the gateway projection in the sites tree.
 - The nkey seed `/etc/ratatoskr/sites.nkey`.
 
 ## Trust boundaries
@@ -16,6 +17,8 @@
 | Edge to Sites | Sites listens on loopback only and trusts only the claims that Edge mints. |
 | Sites to Notes | Sites reads note bytes read-only through the read group `ratatoskr-notes-blobs`, and verifies each `BlobRef` before it uses the bytes. Only Notes writes. |
 | Platform to Sites | Platform holds the only approval. Sites keeps a projection of the approval event and changes it from no other input. |
+| Deployer to Sites | The proof in a deploy request is untrusted. Sites verifies it, derives the artifact reference from the approved repository, and fetches the artifact itself. |
+| Visitor to gateway | The gateway serves only a site whose projection is approved and names the host. It removes inbound `x-ratatoskr-*` headers before it forwards to Edge. |
 
 ## Threats and controls
 
@@ -26,6 +29,7 @@
 | A note carries a script | The HTML body passes a closed element and attribute allowlist. |
 | Changed or foreign bytes are read as a note | The owner, the algorithm, the digest, the length and a fresh hash of the bytes are verified before use. |
 | A response shows whether a site exists | An unknown, unapproved or withdrawn site takes one code path and gives one answer. |
+| A foreign or changed bundle is served | The signature, the repository identity, the fixed workflow revision, the archive manifest and every file pass before the bundle is stored; a different artifact for a stored commit is a conflict. |
 | A widened manifest takes effect without the owner | The effective set is the approved manifest intersected with the active one. |
 
 ## Residual risk

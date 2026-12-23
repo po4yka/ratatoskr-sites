@@ -4,11 +4,11 @@ references:
   - { id: ratatoskr-workspace, remote: "git@github.com:po4yka/ratatoskr-workspace.git" }
 
 context: |
-  `ratatoskr-sites` — The sites bounded context. It selects the notes of a connected Obsidian vault that a publication names, builds an immutable release from them after the privacy rules, stores the submitted site manifests by digest with a read projection of the approvals that Platform holds, and serves the current release of each approved site through the Content Delivery API.
+  `ratatoskr-sites` — The sites bounded context. It selects the notes of a connected Obsidian vault that a publication names, builds an immutable release from them after the privacy rules, stores the submitted site manifests by digest with a read projection of the approvals that Platform holds, serves the current release of each approved site through the Content Delivery API, and stores and serves the verified static bundle of each site through the sites gateway.
 
   Stack: Rust/Tokio, axum, SQLx/PostgreSQL, NATS JetStream, tracing.
 
-  The service foundation exists: a two-package Rust workspace, strict configuration, the operator plane, one editable `sites` schema, disposable-database tests, and CI. The cross-repository plan is the workspace change `add-site-publications` (SITE-025) and its specs `site-publications`, `site-release-privacy`, `site-manifest`, `site-route-classes` and `site-content-delivery`.
+  The service and the sites gateway are implemented; README.md under Project status lists the parts. The cross-repository plan is the workspace changes `add-site-publications` (SITE-025), `add-site-gateway-hosting` (SITE-026), `add-site-owner-editing-and-live` (SITE-027) and `bind-site-bundles-to-github` (SITE-028) with their specs.
 
   The gate command list is the fenced block in DEVELOPMENT.md. That list and .github/workflows/ci.yml are one list, and a step in ci.yml fails when they differ, so change both or neither.
 

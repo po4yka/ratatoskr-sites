@@ -40,9 +40,10 @@ tree is in its `ReadOnlyPaths=`.
 
 ## A deploy
 
-The site's CI publishes an attested bundle; `ratatoskr-site deploy` of `ratatoskr-site-sdk` verifies
-it on the controller and uploads it through Edge to `POST /v1/sites/{site}/deploys`, then activates
-it with `POST /v1/sites/{site}/deploys/{commit}/activate`. The sites service checks every path and
-digest again before it stores a byte, keeps the current, the previous and the newest deploys up to
+The site's CI publishes an attested bundle to GHCR. `ratatoskr-site deploy` of `ratatoskr-site-sdk`
+verifies it on the controller and sends the commit, the artifact digest and the proof through Edge to
+`POST /v1/sites/{site}/deploys`, then activates it with
+`POST /v1/sites/{site}/deploys/{commit}/activate`. The sites service verifies the proof again, fetches
+the artifact itself, and checks every path and digest before the deploy is complete. It keeps the current, the previous and the newest deploys up to
 `RATATOSKR__DEPLOYS__RETENTION` (default 5), and refuses a site that is not approved. Activating the
 previous commit again is a rollback; it needs no download.
