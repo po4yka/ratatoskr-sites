@@ -5,7 +5,7 @@ AGENTS.md first: it holds the rules that this file does not repeat.
 
 ## Toolchain
 
-`rust-toolchain.toml` pins Rust 1.97.0 with `rustfmt` and `clippy`. `rustup` installs it on the
+`rust-toolchain.toml` pins Rust 1.100.1 with `rustfmt` and `clippy`. `rustup` installs it on the
 first `cargo` command in this directory.
 
 ## Local dependencies
@@ -27,7 +27,7 @@ JetStream. It reads `SITES_TEST_NATS_URL`, and the default is `nats://127.0.0.1:
 on a laptop:
 
 ```bash
-docker run -d --rm --name sites-nats -p 127.0.0.1:4222:4222 nats:2.15.3-alpine -js
+docker run -d --rm --name sites-nats -p 127.0.0.1:4222:4222 nats:2.15.4-alpine -js
 ```
 
 `outbox_relay.rs::outbox_relay_publishes_draft_changed` also needs Docker: it starts its own NATS

@@ -113,11 +113,11 @@ impl Fixture {
             servable: Servable::load(&self.database.database).await?,
             sites_tree: Some(self.deploys_root.path().to_path_buf()),
         };
-        self.api_of(&shared).await
+        self.api_of(&shared)
     }
 
     /// The domain router over `shared`, the state of a running service.
-    pub(crate) async fn api_of(&self, shared: &Shared) -> Result<Router, Failure> {
+    pub(crate) fn api_of(&self, shared: &Shared) -> Result<Router, Failure> {
         let notes = NotesAccess::new(
             self.index.clone(),
             NotesBlobReader::new(self.notes_root.path()),
@@ -135,8 +135,7 @@ impl Fixture {
             SitesBlobs::new(self.sites_root.path()),
             notes,
             (deploys, 64 * 1024 * 1024),
-        )
-        .await?;
+        )?;
         Ok(router(state))
     }
 }

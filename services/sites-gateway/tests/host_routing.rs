@@ -95,7 +95,7 @@ async fn a_withdrawn_site_is_dropped_within_five_seconds() -> Outcome {
     }
     stop.cancel();
     rescan.await?;
-    assert!(!late.is_empty());
+    assert_ne!(late, Vec::new());
     assert!(
         late.iter().all(|(status, code, bytes)| *status == 404
             && code.as_deref() == Some("sites.gateway.unknown_host")

@@ -48,11 +48,7 @@ impl ApiState {
     /// # Errors
     ///
     /// A query error when the state cannot be read.
-    #[expect(
-        clippy::unused_async,
-        reason = "the state reads nothing yet; a caller awaits it like the other loads"
-    )]
-    pub async fn load(
+    pub fn load(
         shared: &Shared,
         blobs: SitesBlobs,
         notes: NotesAccess,

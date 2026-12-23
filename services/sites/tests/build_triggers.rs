@@ -299,7 +299,7 @@ async fn automatic_change_keeps_manual_text() -> Outcome {
     fixture.approve_directly(&both).await?;
     let bus = TestBus::new().await?;
     let running = fixture.start(&bus, usize::MAX >> 4).await?;
-    let api = fixture.api_of(&running.shared).await?;
+    let api = fixture.api_of(&running.shared)?;
     command(&fixture, &bus).await?;
     let first = fixture.release_count().await?;
 

@@ -101,7 +101,6 @@ pub async fn run() -> ExitCode {
 /// `ratatoskr-sites check-config`: load and validate without binding anything, and exit 0 or 78.
 ///
 /// Both outputs go to stderr: the workspace forbids writing to stdout.
-#[must_use]
 pub fn check_config() -> ExitCode {
     match config::load() {
         Ok(config) => {
@@ -173,7 +172,6 @@ async fn serve(config: &SitesConfig, metrics: PrometheusHandle) -> Result<(), St
         notes,
         (deploys, config.deploys.max_bundle_bytes),
     )
-    .await
     .map_err(|error| format!("the domain state could not be read: {error}"))?;
     let runtime =
         Arc::new(RuntimeState::new(database.clone()).with_deploy_metrics(deploy_jobs.clone()));

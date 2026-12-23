@@ -233,8 +233,7 @@ fn matches(parts: &Parts, etag: &str) -> bool {
 fn media_type(path: &str) -> &'static str {
     let extension = path
         .rsplit_once('.')
-        .map(|(_, extension)| extension.to_ascii_lowercase())
-        .unwrap_or_default();
+        .map_or_default(|(_, extension)| extension.to_ascii_lowercase());
     match extension.as_str() {
         "html" | "htm" => "text/html; charset=utf-8",
         "css" => "text/css; charset=utf-8",

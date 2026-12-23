@@ -13,7 +13,7 @@ members = [
 [workspace.package]
 version      = "0.1.0"
 edition      = "2024"
-rust-version = "1.97"                       # equals the pinned toolchain; no MSRV promise we cannot check
+rust-version = "1.100"                      # equals the pinned toolchain; no MSRV promise we cannot check
 license      = "BSD-3-Clause"
 repository   = "https://github.com/po4yka/ratatoskr-sites"
 
@@ -28,20 +28,20 @@ ratatoskr-sites-release      = { version = "0.1.0", path = "crates/release" }
 # ---- fleet contracts ----
 # One revision for every `ratatoskr-*` git dependency: Cargo treats two revisions of one git
 # repository as two different crates, so a mixed pin would split the shared types in two.
-# a742aed1 is the one contracts revision of the whole fleet (workspace check
+# f8e3d4d1 is the one contracts revision of the whole fleet (workspace check
 # every_rust_repository_resolves_one_contracts_revision). It holds `ratatoskr-sites-contracts`
 # (SITE-025, group 3): `sites/site-manifest.v1`, `sites/release.v1`, `sites/page.v1` and the site
 # messages.
-ratatoskr-identifiers     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
-ratatoskr-sites-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
+ratatoskr-identifiers     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
+ratatoskr-sites-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
 # The two notes events that the sites service consumes: `notes.file.changed.v1` and
 # `notes.vault.disconnected.v1` (workspace spec site-publications).
-ratatoskr-notes-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
+ratatoskr-notes-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
 # The envelope of the outbox rows, and the operation report `platform.operation.reported.v1` of a
 # build (workspace spec site-publications, "A build is one operation of the sites lane").
-ratatoskr-event-envelope      = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
-ratatoskr-error-contracts     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
-ratatoskr-operation-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "a742aed1a60762d87cd07be516c56dd34564e0d2" }
+ratatoskr-event-envelope      = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
+ratatoskr-error-contracts     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
+ratatoskr-operation-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
 
 # ---- persistence ----
 # No `migrate` feature: the schema is one file, `include_str!`d into the binary by
@@ -54,7 +54,7 @@ sqlx = { version = "0.9.1", default-features = false, features = [
 ] }
 
 # ---- async runtime and HTTP ----
-tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "signal", "net", "time", "sync", "fs", "io-util", "process"] }
+tokio = { version = "1.55", features = ["rt-multi-thread", "macros", "signal", "net", "time", "sync", "fs", "io-util", "process"] }
 # Owner-approved SITE-028 process-group signals through safe Unix wrappers.
 nix = { version = "=0.32.0", default-features = false, features = ["signal"] }
 axum  = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "tracing"] }
@@ -85,7 +85,7 @@ html5ever = "0.40"
 
 # The RFC 8785 (JCS) form of the release document, whose SHA-256 is the release id (workspace
 # design D4).
-serde_jcs = "0.4"
+serde_jcs = "1.0"
 
 # ---- site bundles ----
 # The bundle archive of a deploy (workspace spec `site-bundles`): an uncompressed tar with
@@ -125,7 +125,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["s
 metrics-exporter-prometheus = { version = "0.19", default-features = false }
 
 # ---- identifiers, serialization and errors ----
-uuid       = { version = "1.29", features = ["v4", "v7", "serde"] }   # v4: the random source_ref of a note
+uuid       = { version = "1.30", features = ["v4", "v7", "serde"] }   # v4: the random source_ref of a note
 serde      = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror  = "2.0"

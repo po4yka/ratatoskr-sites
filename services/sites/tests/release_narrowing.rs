@@ -106,7 +106,7 @@ async fn put(api: &Router, fixture: &Fixture, publication: &str, body: &Value) -
 async fn started(fixture: &Fixture) -> Result<(TestBus, Running, Router), Failure> {
     let bus = TestBus::new().await?;
     let running = fixture.start(&bus, usize::MAX >> 4).await?;
-    let api = fixture.api_of(&running.shared).await?;
+    let api = fixture.api_of(&running.shared)?;
     Ok((bus, running, api))
 }
 

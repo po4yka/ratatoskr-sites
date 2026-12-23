@@ -166,7 +166,7 @@ pub(crate) fn parse(body: &str) -> Vec<Node> {
     while stack.len() > 1 {
         close(&mut stack, false);
     }
-    stack.pop().map(|(_, nodes)| nodes).unwrap_or_default()
+    stack.pop().map_or_default(|(_, nodes)| nodes)
 }
 
 fn open(tag: Tag<'_>) -> Frame {

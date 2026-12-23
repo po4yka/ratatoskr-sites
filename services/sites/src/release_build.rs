@@ -32,10 +32,10 @@ pub const MAX_NOTE_BYTES: u64 = 64 * 1024 * 1024;
 ///
 /// # Errors
 ///
-/// `sites.page_invalid` when the document has no RFC 8785 form, for example an integer above
-/// 2^53 - 1 that a double cannot hold exactly.
+/// `sites.page_invalid` when the document has no exact RFC 8785 form, for example an integer above
+/// 2^53 - 1. The strict serializer refuses such an integer; the default one rounds it.
 pub fn canonical_release(release: &Release) -> Result<(Vec<u8>, String), BuildError> {
-    let document = serde_jcs::to_vec(release).map_err(|error| BuildError {
+    let document = serde_jcs::strict::to_vec(release).map_err(|error| BuildError {
         class: ratatoskr_sites_release::PAGE_INVALID,
         detail: error.to_string(),
     })?;

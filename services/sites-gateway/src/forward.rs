@@ -120,8 +120,7 @@ pub(crate) async fn forward(gateway: &Gateway, site: &str, parts: Parts, body: B
     let query = parts
         .uri
         .query()
-        .map(|query| format!("?{query}"))
-        .unwrap_or_default();
+        .map_or_default(|query| format!("?{query}"));
     let Ok(uri) = format!("{}{edge_path}{query}", gateway.config.edge.url).parse::<Uri>() else {
         return Fault::NotForwarded.into_response();
     };

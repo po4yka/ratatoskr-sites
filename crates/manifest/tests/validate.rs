@@ -13,7 +13,7 @@ fn unknown_capability_is_refused() {
         Some(MANIFEST_INVALID),
         "the manifest is refused"
     );
-    let detail = refused.map(|refusal| refusal.detail).unwrap_or_default();
+    let detail = refused.map_or_default(|refusal| refusal.detail);
     assert!(
         detail.contains("notes.delete"),
         "the refusal names the capability: {detail:?}"

@@ -52,7 +52,7 @@ async fn submitted_manifest_alone_serves_nothing() -> Outcome {
     let fixture = Fixture::unapproved().await?;
     let bus = TestBus::new().await?;
     let running = fixture.start(&bus, usize::MAX >> 4).await?;
-    let api = fixture.api_of(&running.shared).await?;
+    let api = fixture.api_of(&running.shared)?;
 
     let manifest = manifest();
     let answer = submit(&api, fixture.owner, &manifest).await?;
@@ -134,7 +134,7 @@ async fn withdrawal_event_stops_the_site() -> Outcome {
     let fixture = Fixture::new().await?;
     let bus = TestBus::new().await?;
     let running = fixture.start(&bus, usize::MAX >> 4).await?;
-    let api = fixture.api_of(&running.shared).await?;
+    let api = fixture.api_of(&running.shared)?;
     let manifest = manifest();
     submit(&api, fixture.owner, &manifest).await?;
     approve(&bus, &fixture, &manifest, true).await?;

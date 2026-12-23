@@ -158,7 +158,6 @@ pub async fn run() -> ExitCode {
 }
 
 /// `ratatoskr-sites-gateway check-config`: load and validate without binding anything.
-#[must_use]
 pub fn check_config() -> ExitCode {
     match config::load() {
         Ok(config) => {

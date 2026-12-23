@@ -59,7 +59,7 @@ async fn removed_publication_is_built_out_of_the_kept_pages() -> Outcome {
     let fixture = two_publications().await?;
     let bus = TestBus::new().await?;
     let running = fixture.start(&bus, usize::MAX >> 4).await?;
-    let api = fixture.api_of(&running.shared).await?;
+    let api = fixture.api_of(&running.shared)?;
     let home = format!("/v1/sites/{SITE}/content/pages/home");
     let before = call(&api, anonymous(Method::GET, &home)?).await?;
     assert_eq!(before.status, StatusCode::OK);
@@ -185,7 +185,7 @@ async fn removal_build_keeps_the_released_text() -> Outcome {
     let fixture = two_publications().await?;
     let bus = TestBus::new().await?;
     let running = fixture.start(&bus, usize::MAX >> 4).await?;
-    let api = fixture.api_of(&running.shared).await?;
+    let api = fixture.api_of(&running.shared)?;
     let home = format!("/v1/sites/{SITE}/content/pages/home");
     let first = fixture.release_count().await?;
 
@@ -250,7 +250,7 @@ async fn removal_during_a_build_is_not_lost() -> Outcome {
 
     let bus = TestBus::new().await?;
     let running = fixture.start(&bus, 0).await?;
-    let api = fixture.api_of(&running.shared).await?;
+    let api = fixture.api_of(&running.shared)?;
     let delete = |publication: &str| {
         owner(
             Method::DELETE,
@@ -370,7 +370,7 @@ async fn flagged_notes_stay_published_after_builds_from_the_release() -> Outcome
 
     let bus = TestBus::new().await?;
     let running = fixture.start(&bus, usize::MAX >> 4).await?;
-    let api = fixture.api_of(&running.shared).await?;
+    let api = fixture.api_of(&running.shared)?;
     let first = fixture.release_count().await?;
     let narrower = TestManifest::of("r.example.test", &["pub-r", "pub-f"], &CAPABILITIES);
     assert_eq!(

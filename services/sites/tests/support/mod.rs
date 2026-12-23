@@ -49,22 +49,12 @@ impl StubIndex {
         self.connection
     }
 
-    /// The files of the stub as they are now.
-    pub(crate) fn files_now(&self) -> Result<Vec<IndexedFile>, Failure> {
-        Ok(self
-            .files
-            .lock()
-            .map_err(|_| "the stub index is poisoned")?
-            .clone())
-    }
-}
-
-impl NotesIndex for StubIndex {
-    async fn files(&self, connection_id: Uuid) -> Result<Vec<IndexedFile>, IndexError> {
+    /// What one read of the index answers.
+    fn answer(&self, connection_id: Uuid) -> Result<Vec<IndexedFile>, IndexError> {
         if connection_id != self.connection {
             return Err(IndexError::Unavailable);
         }
-        let failing = self.failures.fetch_update(
+        let failing = self.failures.try_update(
             std::sync::atomic::Ordering::SeqCst,
             std::sync::atomic::Ordering::SeqCst,
             |left| left.checked_sub(1),
@@ -77,6 +67,24 @@ impl NotesIndex for StubIndex {
             .lock()
             .map_err(|_| IndexError::Unavailable)?
             .clone())
+    }
+
+    /// The files of the stub as they are now.
+    pub(crate) fn files_now(&self) -> Result<Vec<IndexedFile>, Failure> {
+        Ok(self
+            .files
+            .lock()
+            .map_err(|_| "the stub index is poisoned")?
+            .clone())
+    }
+}
+
+impl NotesIndex for StubIndex {
+    fn files(
+        &self,
+        connection_id: Uuid,
+    ) -> impl Future<Output = Result<Vec<IndexedFile>, IndexError>> {
+        std::future::ready(self.answer(connection_id))
     }
 }
 

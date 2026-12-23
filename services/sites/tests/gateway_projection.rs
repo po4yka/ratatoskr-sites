@@ -59,13 +59,12 @@ fn hostnames(projection: &serde_json::Value) -> Vec<String> {
     projection
         .get("hostnames")
         .and_then(serde_json::Value::as_array)
-        .map(|names| {
+        .map_or_default(|names| {
             names
                 .iter()
                 .filter_map(|name| name.as_str().map(str::to_owned))
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 fn approved(projection: &serde_json::Value) -> bool {

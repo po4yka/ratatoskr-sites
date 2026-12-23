@@ -53,20 +53,12 @@ impl StubEdge {
 
     /// The requests that reached the stub.
     pub(crate) fn seen(&self) -> Vec<Seen> {
-        self.records
-            .seen
-            .lock()
-            .map(|seen| seen.clone())
-            .unwrap_or_default()
+        self.records.seen.lock().map_or_default(|seen| seen.clone())
     }
 
     /// When the stub sent each event of the event stream.
     pub(crate) fn sent(&self) -> Vec<std::time::Instant> {
-        self.records
-            .sent
-            .lock()
-            .map(|sent| sent.clone())
-            .unwrap_or_default()
+        self.records.sent.lock().map_or_default(|sent| sent.clone())
     }
 }
 
@@ -84,8 +76,7 @@ async fn answer(
     let path = request
         .uri()
         .path_and_query()
-        .map(ToString::to_string)
-        .unwrap_or_default();
+        .map_or_default(ToString::to_string);
     if let Ok(mut seen) = records.seen.lock() {
         seen.push(Seen {
             method: request.method().to_string(),

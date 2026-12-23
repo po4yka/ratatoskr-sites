@@ -141,7 +141,7 @@ impl Servable {
                 pause.release.notified().await;
             }
         }
-        let shrunk = self.sites.read().ok().is_some_and(|sites| {
+        let shrunk = self.sites.read().is_ok_and(|sites| {
             sites.get(site_id).is_some_and(|before| {
                 serving.as_ref().is_some_and(|now| {
                     before

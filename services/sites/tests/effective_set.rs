@@ -23,7 +23,7 @@ async fn approved(
     let fixture = Fixture::new().await?;
     let bus = TestBus::new().await?;
     let running = fixture.start(&bus, usize::MAX >> 4).await?;
-    let api = fixture.api_of(&running.shared).await?;
+    let api = fixture.api_of(&running.shared)?;
     submit(&api, fixture.owner, manifest).await?;
     approve(&bus, &fixture, manifest, true).await?;
     requested_build(&fixture, &bus, Uuid::now_v7()).await?;

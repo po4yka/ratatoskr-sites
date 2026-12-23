@@ -68,14 +68,13 @@ pub async fn effective_set(database: &Database, site_id: &str) -> Result<Effecti
     // stored under it. An approval of a digest that was never submitted here names none.
     let approved_publications: BTreeSet<String> = approved
         .and_then(|bytes| ratatoskr_sites_manifest::parse(&bytes).ok())
-        .map(|manifest| {
+        .map_or_default(|manifest| {
             manifest
                 .publications
                 .iter()
                 .map(|publication| publication.as_str().to_owned())
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     // A publication that the owner deleted leaves the set at once, as a removal from the manifest.
     let existing: Vec<String> =
         sqlx::query_scalar("select publication_id from sites.publications where site_id = $1")

@@ -53,7 +53,7 @@ async fn file_change_in_publication_emits_draft_changed() -> Outcome {
     fixture.builder().build(&request(None)).await?;
     let bus = TestBus::new().await?;
     let running = fixture.start(&bus, usize::MAX >> 4).await?;
-    let api = fixture.api_of(&running.shared).await?;
+    let api = fixture.api_of(&running.shared)?;
 
     fixture.change(
         "home.md",

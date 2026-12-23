@@ -82,7 +82,7 @@ async fn a_matching_etag_returns_304() -> Outcome {
         .insert("if-none-match", etag.parse()?);
     let answer = send(&router, conditional).await?;
     assert_eq!(answer.status, 304);
-    assert!(answer.body.is_empty());
+    assert_eq!(answer.body, [] as [u8; 0]);
     Ok(())
 }
 
