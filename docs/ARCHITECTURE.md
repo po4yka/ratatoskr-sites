@@ -2,9 +2,8 @@
 
 > Status: target architecture, partly implemented. README.md under Project status lists what
 > exists. The cross-repository design is `ratatoskr-workspace` ADR-0011, `docs/NOTES_AND_SITES.md`
-> and the changes `add-site-publications`, `add-site-gateway-hosting`,
-> `add-site-owner-editing-and-live` and `bind-site-bundles-to-github`. This file does not repeat
-> them; it shows where each part lives in this repository.
+> and the `site-*` specs in its `docs/specs/`. This file does not repeat them; it shows where each
+> part lives in this repository.
 
 ## 1. Components
 
@@ -40,8 +39,8 @@
 
 The release builder runs in a fixed order: frontmatter and comments are cut from the text, the text
 is parsed into one tree, the privacy filter runs on that tree, and only the filtered tree reaches
-the renderers and the collectors of links and assets (workspace design D5). The release id is the
-SHA-256 of the RFC 8785 form of the release document (design D4).
+the renderers and the collectors of links and assets (workspace spec `site-release-privacy`). The
+release id is the SHA-256 of the RFC 8785 form of the release document.
 
 ## 3. Storage
 

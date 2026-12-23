@@ -4,9 +4,9 @@ This guide is for the owner of a Ratatoskr installation who publishes notes of a
 vault on a site. It tells you which notes a site can show, when a new release is made, how a site
 gets its permissions, and how long a cache can keep public content.
 
-The rules come from the workspace change `add-site-publications` (SITE-025): the specs
-`site-publications`, `site-release-privacy`, `site-manifest` and `site-content-delivery`. If this
-guide and a spec do not agree, the spec is correct.
+The rules come from the specs `site-publications`, `site-release-privacy`, `site-manifest` and
+`site-content-delivery` in `docs/specs/` of `ratatoskr-workspace`. If this guide and a spec do not
+agree, the spec is correct.
 
 ## One owner
 

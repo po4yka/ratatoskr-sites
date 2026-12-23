@@ -37,8 +37,8 @@ Sites owns the site registry, the submitted manifests, a read projection of the 
 publications, the releases and the Content Delivery API. It does not own the approval (Platform),
 the vault connections and their files (`ratatoskr-notes`), or the owner's knowledge (Knowledge).
 
-The design is in `ratatoskr-workspace`: ADR-0011, `docs/NOTES_AND_SITES.md`, and the change
-`openspec/changes/add-site-publications/`.
+The design is in `ratatoskr-workspace`: ADR-0011, `docs/NOTES_AND_SITES.md`, and the `site-*` specs in
+`docs/specs/`. The behaviour that only this repository can see is in [`docs/specs/`](docs/specs/).
 
 ## Interfaces
 

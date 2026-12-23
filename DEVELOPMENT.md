@@ -70,7 +70,6 @@ Notes on the steps:
   and build in ci.yml. Run it locally with:
   `git ls-files -z "*.rs" | xargs -0 -r wc -l | awk '$2 != "total" && $1 > 850 { print; bad = 1 } END { exit bad }'`
 - The tests need the database above. They fail when it is unreachable; they do not skip.
-- `openspec validate --all --strict` checks the OpenSpec changes and specs of this repository.
 
 ## Running the service
 
@@ -152,7 +151,7 @@ canary location there.
 
 ## Workflow
 
-1. Start from an OpenSpec change (`/opsx:propose`), as AGENTS.md describes.
+1. Start from a short plan in `docs/plans/`, as AGENTS.md describes.
 2. For each behaviour, write the failing test, run it, and confirm the failure reason.
 3. Write the implementation and run the test again.
 4. Run the command list above and `cargo deny check`.
