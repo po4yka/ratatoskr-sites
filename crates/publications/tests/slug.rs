@@ -117,3 +117,104 @@ fn frontmatter_slug_outside_the_grammar_fails() -> Outcome {
     );
     Ok(())
 }
+
+/// The slug of the one selected note `path`, which has no frontmatter.
+fn slug_from(path: &str) -> Result<String, Box<dyn std::error::Error>> {
+    let slugs = slugs_of(&[note(path, Value::Null)?])?;
+    let (_, slug) = slugs.into_iter().next().ok_or("one slug")?;
+    Ok(slug)
+}
+
+#[test]
+fn cyrillic_path_is_transliterated() -> Outcome {
+    for (path, slug) in [
+        ("Заметка о сети.md", "zametka-o-seti"),
+        (
+            "Блог/Объём и щётка (2024).md",
+            "blog/obyom-i-shchyotka-2024-",
+        ),
+        // The whole Russian alphabet, in both cases.
+        (
+            "абвгдеёжзийклмнопрстуфхцчшщъыьэюя.md",
+            "abvgdeyozhziyklmnoprstufkhtschshshchyeyuya",
+        ),
+        (
+            "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ.md",
+            "abvgdeyozhziyklmnoprstufkhtschshshchyeyuya",
+        ),
+        // The letters that Ukrainian and Belarusian add.
+        ("ґєіїў ҐЄІЇЎ.md", "gyeiyiu-gyeiyiu"),
+        // A sign has no Latin letter, and it does not split a run of other characters.
+        ("a ь b.md", "a-b"),
+    ] {
+        assert_eq!(slug_from(path)?, slug, "{path}");
+    }
+    Ok(())
+}
+
+#[test]
+fn composed_and_decomposed_paths_have_one_slug() -> Outcome {
+    for (composed, decomposed, slug) in [
+        ("Мо\u{439}.md", "Мо\u{438}\u{306}.md", "moy"),
+        ("\u{401}ж.md", "\u{415}\u{308}ж.md", "yozh"),
+        (
+            "\u{457}\u{45e}.md",
+            "\u{456}\u{308}\u{443}\u{306}.md",
+            "yiu",
+        ),
+        // A letter without a mapping, too.
+        ("caf\u{e9}.md", "cafe\u{301}.md", "caf-"),
+    ] {
+        assert_eq!(slug_from(composed)?, slug, "{composed}");
+        assert_eq!(slug_from(decomposed)?, slug, "{decomposed}");
+    }
+    Ok(())
+}
+
+#[test]
+fn ascii_path_keeps_its_slug() -> Outcome {
+    for (path, slug) in [
+        ("Notes/A  B_c.MD", "notes/a-b-c"),
+        ("-x-/y.z.md", "-x-/y-z"),
+        ("Daily/!!!.md", "daily/-"),
+        ("---.md", "-"),
+    ] {
+        assert_eq!(slug_from(path)?, slug, "{path}");
+    }
+    Ok(())
+}
+
+#[test]
+fn segment_without_a_letter_or_digit_fails() -> Outcome {
+    for path in ["日本語.md", "Notes/日本語.md", "日本語/note.md", "Ь.md"] {
+        let error = slugs_of(&[note(path, Value::Null)?])
+            .err()
+            .ok_or_else(|| format!("{path} makes no release"))?;
+        assert!(
+            error.starts_with("sites.slug_invalid: ")
+                && error.contains(path)
+                && error.contains("no letter or digit"),
+            "the error names the file and the reason: {error}"
+        );
+    }
+    let files = [note("日本語.md", json!({ "slug": "japanese" }))?];
+    assert_eq!(
+        slugs_of(&files)?,
+        [("日本語.md".to_owned(), "japanese".to_owned())],
+        "a frontmatter slug needs nothing from the path"
+    );
+    Ok(())
+}
+
+#[test]
+fn colliding_transliterations_fail_the_build() -> Outcome {
+    let files = [note("Сеть.md", Value::Null)?, note("Set.md", Value::Null)?];
+    let error = slugs_of(&files).err().ok_or("two files with one slug")?;
+    assert!(
+        error.starts_with("sites.slug_collision: ")
+            && error.contains("Сеть.md")
+            && error.contains("Set.md"),
+        "the collision names both files: {error}"
+    );
+    Ok(())
+}

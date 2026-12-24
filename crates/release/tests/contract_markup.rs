@@ -120,18 +120,27 @@ fn build() -> Result<(Built, String), Failure> {
         file("urls.md", URLS.as_bytes(), "text/markdown", vec![], vec![])?,
         file("img/flow.png", FLOW_IMAGE, "image/png", vec![], vec![])?,
     ];
-    let texts: BTreeMap<String, String> = [START, LINKS, FLOW, URLS]
+    let flow_digest = revision_of(FLOW_IMAGE, "image/png")?
+        .digest
+        .hex
+        .as_str()
+        .to_owned();
+    Ok((
+        release_of(&files, &[START, LINKS, FLOW, URLS])?,
+        flow_digest,
+    ))
+}
+
+/// The release of a site whose publication selects every file of `files`, notes with the texts
+/// `texts`.
+fn release_of(files: &[IndexedFile], texts: &[&str]) -> Result<Built, Failure> {
+    let texts: BTreeMap<String, String> = texts
         .iter()
         .map(|text| -> Result<(String, String), Failure> {
             let revision = revision_of(text.as_bytes(), "text/markdown")?;
             Ok((revision.digest.hex.as_str().to_owned(), (*text).to_owned()))
         })
         .collect::<Result<_, _>>()?;
-    let flow_digest = revision_of(FLOW_IMAGE, "image/png")?
-        .digest
-        .hex
-        .as_str()
-        .to_owned();
     let site = SiteInput {
         site_id: SiteId::parse("site-c")?,
         publications: vec![PublicationInput {
@@ -145,10 +154,10 @@ fn build() -> Result<(Built, String), Failure> {
             },
             connection_id: "connection-c".to_owned(),
             frontmatter_allow: Vec::new(),
-            files: &files,
+            files,
         }],
     };
-    Ok((build_release(&site, &texts)?, flow_digest))
+    Ok(build_release(&site, &texts)?)
 }
 
 fn html_of<'a>(built: &'a Built, slug: &str) -> Result<&'a str, Failure> {
@@ -186,5 +195,33 @@ fn renderer_matches_the_contract_fixtures() -> Outcome {
         WITH_EMBED.replace(FIXTURE_ASSET, &flow_digest)
     );
     assert_eq!(html_of(&built, "urls")?, WITH_URLS_AND_BREAKS);
+    Ok(())
+}
+
+#[test]
+fn link_to_a_cyrillic_note_has_the_slug_of_its_page() -> Outcome {
+    let (from, to) = ("See [[Заметка о сети|the note]].\n", "Text.\n");
+    let target = "Блог/Заметка о сети.md";
+    let files = [
+        file(
+            "Начало.md",
+            from.as_bytes(),
+            "text/markdown",
+            vec![link(
+                "Заметка о сети",
+                "the note",
+                LinkForm::Wiki,
+                Some(target),
+            )],
+            vec![],
+        )?,
+        file(target, to.as_bytes(), "text/markdown", vec![], vec![])?,
+    ];
+    let built = release_of(&files, &[from, to])?;
+    assert_eq!(html_of(&built, "blog/zametka-o-seti")?, "<p>Text.</p>\n");
+    assert_eq!(
+        html_of(&built, "nachalo")?,
+        "<p>See <a href=\"blog/zametka-o-seti\" data-wikilink>the note</a>.</p>\n"
+    );
     Ok(())
 }
