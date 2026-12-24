@@ -2,7 +2,7 @@
 //! allowlist write and keep the markup of the contract fixtures of `sites/page.v1`.
 //!
 //! The four strings below are the `html` of `fixtures/sites/page/valid/*.json` in
-//! `ratatoskr-contracts` at dd2be25d1411a80e378bad7088b53a58e82a5fd5. The contract fixtures win:
+//! `ratatoskr-contracts` at 94924785fc579f989c0b2f83327ca99770c9768c. The contract fixtures win:
 //! when the renderer and a fixture disagree, the renderer changes.
 
 use std::collections::BTreeMap;

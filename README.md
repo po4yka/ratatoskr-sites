@@ -57,7 +57,7 @@ The domain API:
 
 | Route | Class at Edge | Answer |
 |---|---|---|
-| `GET /v1/sites` | management | The sites, at most 100 |
+| `GET /v1/sites` | management | The sites of the caller, at most 100 |
 | `GET`, `PUT /v1/sites/{site}/manifest` | management | The active manifest; a submission stores one |
 | `GET /v1/sites/{site}/releases` | management | The current release id, the releases and the failed builds, at most 100 each |
 | `GET /v1/sites/{site}/publications`, `GET`, `PUT`, `DELETE .../publications/{publication}` | management | The publications of the site |
@@ -67,7 +67,8 @@ The domain API:
 | `GET /internal/sites/{site}/sources/{source_ref}`, `GET /internal/sites/{site}/scope?connection_id=&path=` | none; loopback only | The scope query of Edge: a `source_ref` to its connection and path, and back; 404 for a note that no publication selects |
 | `POST /v1/sites/{site}/deploys`, `POST .../deploys/{commit}/activate` | deploy | Verify an immutable public GHCR bundle; activate a verified stored deploy |
 
-Every route outside `content/` refuses Edge's anonymous claim. The owner guide is
+Every route outside `content/` refuses Edge's anonymous claim and answers a user who does not own the
+site as if it did not exist ([docs/specs/sites-ownership.md](docs/specs/sites-ownership.md)). The owner guide is
 [docs/OWNER_GUIDE.md](docs/OWNER_GUIDE.md).
 
 The bus subjects, under the `SITES` identity of `deploy/nats/identity.conf`:
@@ -135,6 +136,7 @@ Stable deploy errors include `sites.bundle.provenance_invalid` (422), `sites.bun
 The operator `/metrics` exposes `ratatoskr_sites_bundle_verifications_total` and
 `ratatoskr_sites_bundle_activations_total`, with only the fixed `outcome` values `success`,
 `rejected`, `busy`, `unavailable`, `timeout` and `cancelled`. No proof or repository field is a label.
+The gauge `ratatoskr_sites_outbox_undeliverable` counts the bus messages that will never be published.
 See [DEVELOPMENT.md](DEVELOPMENT.md) for the runtime tools and genuine-proof acceptance lane.
 
 ## The HTML of a page

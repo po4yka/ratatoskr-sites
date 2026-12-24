@@ -136,8 +136,9 @@ impl<I: NotesIndex + 'static> Triggers<I> {
     }
 }
 
-/// A build command of Edge: one request row, keyed by the command id. A command for a site that
-/// does not exist fails its operation at once, in the same transaction.
+/// A build command of Edge: one request row, keyed by the command id. A command for a site
+/// that its tenant does not own fails its operation at once, in the same transaction, as one for a
+/// site that does not exist.
 #[derive(Debug)]
 struct Commands {
     queue: BuildQueue,
@@ -154,11 +155,15 @@ impl Handler for Commands {
         };
         let site_id = request.site_id.as_str();
         let operation_id = request.operation_id.0;
-        let known: bool =
-            sqlx::query_scalar("select exists (select 1 from sites.sites where site_id = $1)")
-                .bind(site_id)
-                .fetch_one(&mut **transaction)
-                .await?;
+        // A site of another owner is an unknown one. The report names the tenant of the command,
+        // because Platform takes no other report for its operation.
+        let known: bool = sqlx::query_scalar(
+            "select exists (select 1 from sites.sites where site_id = $1 and owner_id = $2)",
+        )
+        .bind(site_id)
+        .bind(owner)
+        .fetch_one(&mut **transaction)
+        .await?;
         if known {
             sqlx::query(
                 "insert into sites.build_requests (request_id, site_id, origin, operation_id, \
@@ -177,7 +182,7 @@ impl Handler for Commands {
         Ok(Outcome::Applied)
     }
 
-    /// Wake the worker. For a site that does not exist it finds no request.
+    /// Wake the worker. For a refused command it finds no request.
     fn settled(&self, message: &Incoming, committed: bool) {
         if committed && let Some((_, _, request)) = parse_command(&message.payload) {
             self.queue.wake(request.site_id.as_str());

@@ -10,11 +10,12 @@ agree, the spec is correct.
 
 ## One owner
 
-The sites service serves one owner: the owner of the Ratatoskr installation. Edge lets only a
-primary session with the `platform.owner` grant reach the management routes, and the service does
-not scope sites by owner. Every management request can read and change every site.
+Edge lets only a primary session with the `platform.owner` grant reach the management routes. A site
+belongs to the user who submitted its first manifest. Another user gets the answer of an unknown
+site, `sites.site_not_found`, for every request to it, and does not see it in the list.
 
-One owner also owns every vault connection of the installation. Neither the sites service nor the
+Vault connections have no such check here: the installation has one owner, who owns every
+connection. Neither the sites service nor the
 notes index route checks who owns a connection: a publication can name any connection id, and the
 build reads that connection. A connection that notes does not know, or that failed or was removed,
 fails the build with `sites.connection_not_found`.

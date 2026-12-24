@@ -5,12 +5,11 @@
 //! Every answer is decided by [`crate::scope`]: a note outside the publications of the site, an
 //! unknown `source_ref` and an unknown slug all answer 404 `sites.page_not_found`.
 
-use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::rejection::QueryRejection;
-use axum::extract::{ConnectInfo, Path, Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponse as _, Response};
 use ratatoskr_sites_contracts::SourceRef;
@@ -19,7 +18,6 @@ use uuid::Uuid;
 
 use super::ApiState;
 use super::fault::Fault;
-use super::manage::owner_of;
 use crate::scope::{self, ScopeError};
 
 /// The claim of the kind of the session.
@@ -67,43 +65,12 @@ pub(crate) struct Draft {
     markdown: String,
 }
 
-/// Refuse a peer that is not on a loopback address, and a user that does not own `site`.
-async fn internal_caller(
-    state: &ApiState,
-    peer: SocketAddr,
-    headers: &HeaderMap,
-    site: &str,
-) -> Result<(), Fault> {
-    if !peer.ip().is_loopback() {
-        return Err(Fault::Forbidden);
-    }
-    owns(state, headers, site).await
-}
-
-/// Refuse a user that does not own `site` as an unknown site.
-async fn owns(state: &ApiState, headers: &HeaderMap, site: &str) -> Result<(), Fault> {
-    let user = owner_of(headers).ok_or(Fault::Unauthenticated)?;
-    let owner: Option<Uuid> =
-        sqlx::query_scalar("select owner_id from sites.sites where site_id = $1")
-            .bind(site)
-            .fetch_optional(state.database.pool())
-            .await?;
-    if owner == Some(user) {
-        Ok(())
-    } else {
-        Err(Fault::SiteNotFound)
-    }
-}
-
 /// `GET /internal/sites/{site}/sources/{source_ref}`: the connection and the path of a note in
-/// scope, only to a loopback peer.
+/// scope.
 pub(crate) async fn internal_source(
     State(state): State<Arc<ApiState>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Path((site, source_ref)): Path<(String, String)>,
-    headers: HeaderMap,
 ) -> Result<Json<Scoped>, Fault> {
-    internal_caller(&state, peer, &headers, &site).await?;
     let (connection_id, path) = scoped_source(&state, &site, &source_ref).await?;
     Ok(Json(Scoped {
         connection_id,
@@ -111,16 +78,12 @@ pub(crate) async fn internal_source(
     }))
 }
 
-/// `GET /internal/sites/{site}/scope?connection_id=&path=`: the `source_ref` of a note in scope,
-/// only to a loopback peer.
+/// `GET /internal/sites/{site}/scope?connection_id=&path=`: the `source_ref` of a note in scope.
 pub(crate) async fn internal_scope(
     State(state): State<Arc<ApiState>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Path(site): Path<String>,
-    headers: HeaderMap,
     query: Result<Query<ScopeQuery>, QueryRejection>,
 ) -> Result<Json<InScope>, Fault> {
-    internal_caller(&state, peer, &headers, &site).await?;
     let Query(query) = query.map_err(|_| Fault::Invalid)?;
     let notes = &state.notes;
     scope::in_scope(
@@ -161,13 +124,14 @@ async fn scoped_source(
     Ok((connection_id, path))
 }
 
-/// Refuse every session but a `site_owner` session of the owner of `site`.
-async fn site_owner(state: &ApiState, headers: &HeaderMap, site: &str) -> Result<(), Fault> {
+/// Refuse every session but a `site_owner` session. The router has checked the owner of the site.
+fn site_owner(headers: &HeaderMap) -> Result<(), Fault> {
     let kind = headers.get(SESSION_KIND_HEADER).map(HeaderValue::as_bytes);
-    if kind != Some(SITE_OWNER) {
-        return Err(Fault::Unauthenticated);
+    if kind == Some(SITE_OWNER) {
+        Ok(())
+    } else {
+        Err(Fault::Unauthenticated)
     }
-    owns(state, headers, site).await
 }
 
 /// `GET /v1/sites/{site}/drafts/sources/{source_ref}`: the source of a note in scope.
@@ -176,7 +140,7 @@ pub(crate) async fn source(
     Path((site, source_ref)): Path<(String, String)>,
     headers: HeaderMap,
 ) -> Result<Response, Fault> {
-    site_owner(&state, &headers, &site).await?;
+    site_owner(&headers)?;
     let (connection_id, path) = scoped_source(&state, &site, &source_ref).await?;
     draft(&state, &site, connection_id, &path).await
 }
@@ -188,7 +152,7 @@ pub(crate) async fn page(
     Path((site, slug)): Path<(String, String)>,
     headers: HeaderMap,
 ) -> Result<Response, Fault> {
-    site_owner(&state, &headers, &site).await?;
+    site_owner(&headers)?;
     let publications = scope::effective_publications(&state.database, &site).await?;
     let (connection_id, path) = scope::source_of_page(&state.database, &site, &publications, &slug)
         .await?

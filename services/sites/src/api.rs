@@ -11,13 +11,14 @@ mod fault;
 mod manage;
 mod publications;
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{DefaultBodyLimit, Request};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, RawPathParams, Request, State};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse as _, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use ratatoskr_sites_deploys::DeployStore;
 use ratatoskr_sites_persistence::Database;
 
@@ -72,15 +73,37 @@ impl ApiState {
 }
 
 /// The domain router. A path that no route holds is 404 `sites.route_not_found`. Every route
-/// outside `content/` needs the owner claim ([`require_owner`]); every route under `content/`
-/// answers `GET` and `HEAD` with the anonymous claim.
+/// outside `content/` needs the owner claim ([`require_owner`]), and every one of a site belongs to
+/// [`site_routes`]; every route under `content/` answers `GET` and `HEAD` with the anonymous claim.
 pub fn router(state: Arc<ApiState>) -> Router {
-    Router::new()
+    site_routes(&state)
+        // These two check the owner in their own query: the list has no `{site}`, and a submission
+        // can make the site.
         .route("/v1/sites", get(manage::list_sites))
+        .route("/v1/sites/{site}/manifest", put(manage::put_manifest))
+        .route_layer(middleware::from_fn(require_owner))
+        // The Content Delivery API: Edge's anonymous claim, no owner claim.
+        .route("/v1/sites/{site}/content/release", get(delivery::release))
         .route(
-            "/v1/sites/{site}/manifest",
-            get(manage::get_manifest).put(manage::put_manifest),
+            "/v1/sites/{site}/content/pages/{*slug}",
+            get(delivery::page),
         )
+        .route(
+            "/v1/sites/{site}/content/assets/{sha256}",
+            get(delivery::asset),
+        )
+        .route("/v1/sites/{site}/content/search", get(delivery::search))
+        .fallback(route_not_found)
+        .method_not_allowed_fallback(method_not_allowed)
+        .layer(DefaultBodyLimit::max(MAX_MANIFEST_BYTES))
+        .with_state(state)
+}
+
+/// The routes of one site outside `content/`, for its owner only. A route that is added here cannot
+/// forget the check ([`require_site_owner`]), and one without a `{site}` answers nobody.
+fn site_routes(state: &Arc<ApiState>) -> Router<Arc<ApiState>> {
+    Router::new()
+        .route("/v1/sites/{site}/manifest", get(manage::get_manifest))
         .route("/v1/sites/{site}/releases", get(manage::list_releases))
         .route("/v1/sites/{site}/publications", get(publications::list))
         .route(
@@ -89,10 +112,7 @@ pub fn router(state: Arc<ApiState>) -> Router {
                 .put(publications::write)
                 .delete(publications::remove),
         )
-        .route(
-            "/internal/sites/{site}/manifest",
-            get(manage::internal_manifest),
-        )
+        .route("/internal/sites/{site}/manifest", get(manage::get_manifest))
         // The routes of the site owner session (SITE-027): the loopback scope query and the
         // drafts.
         .route(
@@ -114,22 +134,12 @@ pub fn router(state: Arc<ApiState>) -> Router {
             "/v1/sites/{site}/deploys/{commit}/activate",
             post(deploys::activate),
         )
-        .route_layer(middleware::from_fn(require_owner))
-        // The Content Delivery API: Edge's anonymous claim, no owner claim.
-        .route("/v1/sites/{site}/content/release", get(delivery::release))
-        .route(
-            "/v1/sites/{site}/content/pages/{*slug}",
-            get(delivery::page),
-        )
-        .route(
-            "/v1/sites/{site}/content/assets/{sha256}",
-            get(delivery::asset),
-        )
-        .route("/v1/sites/{site}/content/search", get(delivery::search))
-        .fallback(route_not_found)
-        .method_not_allowed_fallback(method_not_allowed)
-        .layer(DefaultBodyLimit::max(MAX_MANIFEST_BYTES))
-        .with_state(state)
+        // The layer that is added last runs first.
+        .route_layer(middleware::from_fn_with_state(
+            Arc::clone(state),
+            require_site_owner,
+        ))
+        .route_layer(middleware::from_fn(require_loopback))
 }
 
 /// The second line of ADR-0017: a request with Edge's anonymous claim, or without the owner claim,
@@ -139,6 +149,41 @@ async fn require_owner(request: Request, next: Next) -> Response {
         return Fault::Unauthenticated.into_response();
     }
     next.run(request).await
+}
+
+/// Refuse a peer that is not on a loopback address on every route under `/internal/`, before
+/// anything about the site is read.
+async fn require_loopback(request: Request, next: Next) -> Response {
+    let local = request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .is_some_and(|ConnectInfo(peer)| peer.ip().is_loopback());
+    if request.uri().path().starts_with("/internal/") && !local {
+        return Fault::Forbidden.into_response();
+    }
+    next.run(request).await
+}
+
+/// Refuse a user who does not own the site of the route exactly as for a site that does not exist:
+/// 404 `sites.site_not_found`, before the handler and the body. This service is the only one that
+/// decides this; Edge only forwards the claim.
+async fn require_site_owner(
+    State(state): State<Arc<ApiState>>,
+    parameters: RawPathParams,
+    request: Request,
+    next: Next,
+) -> Response {
+    let Some(user) = manage::owner_of(request.headers()) else {
+        return Fault::Unauthenticated.into_response();
+    };
+    let site = parameters
+        .iter()
+        .find_map(|(name, value)| (name == "site").then_some(value));
+    match manage::owns(&state, user, site.unwrap_or_default()).await {
+        Ok(true) => next.run(request).await,
+        Ok(false) => Fault::SiteNotFound.into_response(),
+        Err(fault) => fault.into_response(),
+    }
 }
 
 async fn route_not_found() -> Fault {

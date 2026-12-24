@@ -30,6 +30,7 @@
 | Changed or foreign bytes are read as a note | The owner, the algorithm, the digest, the length and a fresh hash of the bytes are verified before use. |
 | A response shows whether a site exists | An unknown, unapproved or withdrawn site takes one code path and gives one answer. |
 | A foreign or changed bundle is served | The signature, the repository identity, the fixed workflow revision, the archive manifest and every file pass before the bundle is stored; a different artifact for a stored commit is a conflict. |
+| A user reads or changes the site of another user | Every site route outside `content/` checks the user claim against `sites.sites.owner_id` in one layer, a manifest submission in its transaction, and a build command its tenant. A refusal is the answer of an unknown site. |
 | A widened manifest takes effect without the owner | The effective set is the approved manifest intersected with the active one. |
 
 ## Residual risk
