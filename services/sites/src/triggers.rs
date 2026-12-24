@@ -210,7 +210,10 @@ impl<I: NotesIndex + 'static> Processor for NoteChanges<I> {
             return Disposition::Reject("invalid_envelope");
         };
         match self.apply(event_id, &change, &message.subject).await {
-            Ok(true) => Disposition::Done,
+            Ok(true) => {
+                self.inbox.clean_up(self.shared.database.pool()).await;
+                Disposition::Done
+            }
             Ok(false) => Disposition::Retry,
             Err(error) => {
                 tracing::warn!(%error, %event_id, "a note change could not be applied; it comes again");
