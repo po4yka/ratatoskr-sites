@@ -179,16 +179,17 @@ following environment variables and does not skip tests when any input is absent
 
 | Variable | Input |
 |---|---|
-| `RATATOSKR_REAL_PROOF_DIR` | Directory with `proof.json` for SDK fixture source `009afe32df0d5e10aaef79ae3e6bd6ecb3a989c9`. |
-| `RATATOSKR_REAL_SECOND_PROOF_DIR` | Directory with `proof.json` and `summary.json` for SDK fixture source `9661c6b5ecb3f8e174b42f6685b7bf663557941f`. |
+| `RATATOSKR_REAL_PROOF_DIR` | Directory with `proof.json` for SDK fixture source `c88dd4fd1bd291fe38909d31d6c1681a460bddc4`. |
+| `RATATOSKR_REAL_SECOND_PROOF_DIR` | Directory with `proof.json` and `summary.json` for SDK fixture source `6b00d063170b744d180fb92acb558f04223b82dd`. |
 | `RATATOSKR_REAL_GH` | Absolute local gh 2.102.0 path. |
 | `RATATOSKR_REAL_ORAS` | Absolute local oras 1.3.0 path. |
 | `RATATOSKR_REAL_TRUST_ROOT` | Reviewed public trust-root JSONL snapshot. |
 
-Use the workspace `integration/tests/site_bundle_fixture_proof.sh` to fetch the first public proof.
-For the second proof, use the same OCI referrer lookup at the exact second source commit.
-The first proof and manifest are also committed under its `integration/fixtures/site028-real-proof/`.
-Both use the fixed reusable workflow at `89331e6aa0b845c3565c1d9785b0dd5038e2de81`.
+The workspace script `integration/tests/site_bundle_fixture_proof.sh` fetches a proof and writes both
+files. Run a copy of it once for each source commit: set `commit` to that commit and `signer_commit` to
+the workflow revision, and give each run its own `RATATOSKR_EVIDENCE_DIR`. Keep the copy two folders
+below a root that has the workspace `deploy/` folder, because the script reads the trust roots there.
+Both proofs use the fixed reusable workflow at `d054bc933227f4fd3b82c33ffac99cb0f4f7aed4`.
 The manual test constructor permits developer-owned tool paths; it still runs the actual crypto,
 policy and bounded IO. Separate disposable Linux runtime checks exercise root ownership, ARM64
 and the 512 MiB unit limit. The test delay wrapper changes timing only; it never replaces a signature.

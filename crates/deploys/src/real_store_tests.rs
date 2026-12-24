@@ -123,7 +123,7 @@ async fn a_real_build_is_stored_activated_and_retried() -> Result<(), Failure> {
     assert_eq!(
         seal.get("signer_commit")
             .and_then(serde_json::Value::as_str),
-        Some("89331e6aa0b845c3565c1d9785b0dd5038e2de81")
+        Some("d054bc933227f4fd3b82c33ffac99cb0f4f7aed4")
     );
     assert_eq!(
         seal.get("policy_version")

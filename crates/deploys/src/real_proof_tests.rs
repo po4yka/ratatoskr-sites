@@ -4,9 +4,9 @@ use ratatoskr_sites_contracts::{CommitSha, DeployRequest, GitHubRepositoryBindin
 use std::path::PathBuf;
 
 type Failure = Box<dyn std::error::Error>;
-const COMMIT: &str = "009afe32df0d5e10aaef79ae3e6bd6ecb3a989c9";
-const SIGNER: &str = "89331e6aa0b845c3565c1d9785b0dd5038e2de81";
-const DIGEST: &str = "d88bfae6f5ec3af637568587d6077674f1893b176a2015c111e083bad602b4a5";
+const COMMIT: &str = "c88dd4fd1bd291fe38909d31d6c1681a460bddc4";
+const SIGNER: &str = "d054bc933227f4fd3b82c33ffac99cb0f4f7aed4";
+const DIGEST: &str = "3d4747e460e49f4c3c88520b0c3946c15656155c3c4bd3333087d0c05b0c1300";
 
 #[expect(
     clippy::disallowed_methods,
