@@ -3,7 +3,7 @@
 `ratatoskr-sites` is the sites bounded context of Ratatoskr. It selects the notes of a connected
 Obsidian vault that the owner publishes, builds an immutable release from them after the privacy
 rules, and serves the current release of each approved site through the Content Delivery API. Each
-site is an independent UI in its own repository, and reads a release with `@ratatoskr/site-sdk`.
+site is an independent UI in its own repository, and reads a release with `@po4yka/ratatoskr-site-sdk`.
 
 > **Status:** in development. The service selects the notes of each publication, builds an
 > immutable release through the privacy filter, makes it current in one transaction and announces

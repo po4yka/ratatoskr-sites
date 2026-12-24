@@ -79,7 +79,7 @@ cat >> "$work/smoke.env" <<'ENV'
 RATATOSKR__DEPLOYS__VERIFIER__GH_PATH=/usr/lib/ratatoskr-sites/verifier/gh
 RATATOSKR__DEPLOYS__VERIFIER__ORAS_PATH=/usr/lib/ratatoskr-sites/verifier/oras
 RATATOSKR__DEPLOYS__VERIFIER__TRUSTED_ROOT_PATH=/usr/lib/ratatoskr-sites/verifier/trusted-root.jsonl
-RATATOSKR__DEPLOYS__VERIFIER__SIGNER_COMMIT=89331e6aa0b845c3565c1d9785b0dd5038e2de81
+RATATOSKR__DEPLOYS__VERIFIER__SIGNER_COMMIT=d054bc933227f4fd3b82c33ffac99cb0f4f7aed4
 ENV
 docker run --rm --network host --env-file "$work/smoke.env" "$image" check-config 2>/dev/null
 start_service -v "$work/tools:/usr/lib/ratatoskr-sites/verifier:ro"
