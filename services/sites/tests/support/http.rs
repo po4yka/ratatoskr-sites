@@ -8,6 +8,7 @@ use axum::extract::ConnectInfo;
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use ratatoskr_sites::api::{ApiState, router};
 use ratatoskr_sites::notes_blobs::NotesBlobReader;
+use ratatoskr_sites::notes_index::NotesIndex;
 use ratatoskr_sites::scope::NotesAccess;
 use ratatoskr_sites::servable::Servable;
 use ratatoskr_sites::sites_blobs::SitesBlobs;
@@ -118,10 +119,16 @@ impl Fixture {
 
     /// The domain router over `shared`, the state of a running service.
     pub(crate) fn api_of(&self, shared: &Shared) -> Result<Router, Failure> {
-        let notes = NotesAccess::new(
-            self.index.clone(),
-            NotesBlobReader::new(self.notes_root.path()),
-        );
+        self.api_over(shared, self.index.clone())
+    }
+
+    /// As [`Fixture::api_of`], with another notes index than the stub.
+    pub(crate) fn api_over<I: NotesIndex + 'static>(
+        &self,
+        shared: &Shared,
+        index: I,
+    ) -> Result<Router, Failure> {
+        let notes = NotesAccess::new(index, NotesBlobReader::new(self.notes_root.path()));
         let deploys = DeployStore::new(
             self.database.database.clone(),
             self.deploys_root.path().to_path_buf(),

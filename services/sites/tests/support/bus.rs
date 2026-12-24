@@ -16,6 +16,7 @@ use ratatoskr_identifiers::{
 use ratatoskr_service_runtime::{Readiness, Supervisor};
 use ratatoskr_sites::config::BusConfig;
 use ratatoskr_sites::consumer::{Durable, DurableSpec, Durables};
+use ratatoskr_sites::notes_index::NotesIndex;
 use ratatoskr_sites_contracts::{ReleaseBuildRequested, SiteId};
 use uuid::Uuid;
 
@@ -253,13 +254,15 @@ pub(crate) fn build_command(
 /// The builds of a running service: it counts each build when it starts, and a build waits for a
 /// permit of `gate` before it runs.
 #[derive(Debug, Clone)]
-pub(crate) struct Counted {
-    inner: std::sync::Arc<ratatoskr_sites::release_build::ReleaseBuilder<super::StubIndex>>,
+pub(crate) struct Counted<I> {
+    inner: std::sync::Arc<ratatoskr_sites::release_build::ReleaseBuilder<I>>,
     builds: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     gate: std::sync::Arc<tokio::sync::Semaphore>,
 }
 
-impl ratatoskr_sites::worker::SiteBuilds for Counted {
+impl<I: NotesIndex + Clone + std::fmt::Debug + 'static> ratatoskr_sites::worker::SiteBuilds
+    for Counted<I>
+{
     async fn build(
         &self,
         job: &ratatoskr_sites::release_build::BuildJob,
@@ -328,6 +331,16 @@ impl super::Fixture {
     /// Start the consumers of every durable of `bus` and the build worker. `permits` builds may
     /// run before the test opens the gate further.
     pub(crate) async fn start(&self, bus: &TestBus, permits: usize) -> Result<Running, Failure> {
+        self.start_over(bus, permits, self.index.clone()).await
+    }
+
+    /// As [`Self::start`], with another notes index than the stub.
+    pub(crate) async fn start_over<I: NotesIndex + Clone + std::fmt::Debug + 'static>(
+        &self,
+        bus: &TestBus,
+        permits: usize,
+        index: I,
+    ) -> Result<Running, Failure> {
         let shared = ratatoskr_sites::triggers::Shared {
             database: self.database.database.clone(),
             servable: ratatoskr_sites::servable::Servable::load(&self.database.database).await?,
@@ -336,7 +349,7 @@ impl super::Fixture {
         let builds = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let gate = std::sync::Arc::new(tokio::sync::Semaphore::new(permits));
         let counted = Counted {
-            inner: std::sync::Arc::new(self.builder()),
+            inner: std::sync::Arc::new(self.builder_over(index.clone())),
             builds: std::sync::Arc::clone(&builds),
             gate: std::sync::Arc::clone(&gate),
         };
@@ -346,8 +359,11 @@ impl super::Fixture {
             tokio_util::sync::CancellationToken::new(),
         );
         let client = ratatoskr_sites::bus::connect(&nats_url(), &BusConfig::default()).await?;
-        ratatoskr_sites::triggers::start(&mut tasks, &shared, self.index.clone(), counted)
-            .consume(&mut tasks, &client, &bus.durables)?;
+        ratatoskr_sites::triggers::start(&mut tasks, &shared, index, counted).consume(
+            &mut tasks,
+            &client,
+            &bus.durables,
+        )?;
         Ok(Running {
             shared,
             readiness,

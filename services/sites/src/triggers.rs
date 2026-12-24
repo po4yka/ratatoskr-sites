@@ -17,7 +17,7 @@ use ratatoskr_sites_contracts::{
 };
 use ratatoskr_sites_deploys::{SiteProjection, write_projection};
 use ratatoskr_sites_persistence::Database;
-use ratatoskr_sites_publications::{Publication, PublicationMode, select};
+use ratatoskr_sites_publications::{IndexedFile, Publication, PublicationMode, select};
 use sqlx::PgTransaction;
 use tokio::sync::Mutex;
 use uuid::Uuid;
@@ -277,6 +277,7 @@ impl<I: NotesIndex + 'static> NoteChanges<I> {
     ) -> Result<Option<Vec<String>>, sqlx::Error> {
         type Row = (
             String,
+            Uuid,
             String,
             String,
             Vec<String>,
@@ -288,34 +289,40 @@ impl<I: NotesIndex + 'static> NoteChanges<I> {
             .chain(change.previous_path.as_ref().map(VaultPath::as_str))
             .collect();
         let rows: Vec<Row> = sqlx::query_as(
-            "select p.site_id, p.publication_id, p.mode, p.included_folders, \
+            "select p.site_id, o.owner_id, p.publication_id, p.mode, p.included_folders, \
              p.excluded_folders, p.included_tags, exists (select 1 from sites.release_sources s \
              where s.release_id = c.release_id and s.connection_id = p.connection_id \
              and s.path = any($2)) from sites.publications p \
+             join sites.sites o on o.site_id = p.site_id \
              join sites.current_releases c on c.site_id = p.site_id \
              join sites.releases r on r.release_id = c.release_id \
              where p.connection_id = $1 and p.release_mode = 'automatic' and p.state = 'active' \
              and (convert_from(r.document, 'UTF8')::jsonb -> 'publication_ids') ? p.publication_id \
-             order by p.site_id, p.publication_id",
+             order by o.owner_id, p.site_id, p.publication_id",
         )
         .bind(change.connection_id.0)
         .bind(&paths)
         .fetch_all(self.shared.database.pool())
         .await?;
-        let mut files = None;
+        // The files that one owner may read. The rows come in the order of the owners, so one index
+        // is held at a time, and it never decides for the site of another user.
+        let mut files: Option<(Uuid, Vec<IndexedFile>)> = None;
         let mut sites: Vec<String> = Vec::new();
-        for (site_id, publication_id, mode, included, excluded, tags, selected_before) in rows {
+        for (site_id, owner, publication_id, mode, included, excluded, tags, selected_before) in
+            rows
+        {
             if sites.contains(&site_id) {
                 continue;
             }
             let selected_now = if selected_before {
                 false
             } else {
-                if files.is_none() {
-                    match self.index.files(change.connection_id.0).await {
-                        Ok(read) => files = Some(read),
-                        // A removed connection has no file that a publication selects now.
-                        Err(IndexError::ConnectionNotFound) => files = Some(Vec::new()),
+                if files.as_ref().is_none_or(|(reader, _)| *reader != owner) {
+                    match self.index.files(change.connection_id.0, owner).await {
+                        Ok(read) => files = Some((owner, read)),
+                        // A connection that is removed or not of this owner has no file that a
+                        // publication selects now.
+                        Err(IndexError::ConnectionNotFound) => files = Some((owner, Vec::new())),
                         Err(IndexError::Unavailable) => return Ok(None),
                     }
                 }
@@ -337,8 +344,11 @@ impl<I: NotesIndex + 'static> NoteChanges<I> {
                     excluded_folders: excluded,
                     included_tags: tags,
                 };
-                select(&publication, files.as_deref().unwrap_or_default())
-                    .contains(change.path.as_str())
+                select(
+                    &publication,
+                    files.as_ref().map_or(&[][..], |(_, read)| read),
+                )
+                .contains(change.path.as_str())
             };
             if selected_before || selected_now {
                 sites.push(site_id);

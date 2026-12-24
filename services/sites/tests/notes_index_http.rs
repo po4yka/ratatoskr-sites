@@ -22,6 +22,7 @@ const KNOWN: Uuid = Uuid::from_u128(0x018f_0000_0000_7000_8000_0000_0000_0b01);
 const SLOW: Uuid = Uuid::from_u128(0x018f_0000_0000_7000_8000_0000_0000_0b02);
 const LARGE: Uuid = Uuid::from_u128(0x018f_0000_0000_7000_8000_0000_0000_0b03);
 const ROUTE_GONE: Uuid = Uuid::from_u128(0x018f_0000_0000_7000_8000_0000_0000_0b04);
+const OWNER: Uuid = Uuid::from_u128(0x018f_0000_0000_7000_8000_0000_0000_0a01);
 const MOVED: Uuid = Uuid::from_u128(0x018f_0000_0000_7000_8000_0000_0000_0b05);
 
 /// The largest answer that the index under test reads.
@@ -93,7 +94,7 @@ fn index(base: &str) -> HttpNotesIndex {
 #[tokio::test]
 async fn files_of_a_connection_are_read() -> Outcome {
     let base = stub().await?;
-    let files = index(&base).files(KNOWN).await;
+    let files = index(&base).files(KNOWN, OWNER).await;
     let files = files.map_err(|error| format!("the index is read: {error}"));
     assert!(files.is_ok(), "{files:?}");
     let files = files?;
@@ -116,7 +117,7 @@ async fn files_of_a_connection_are_read() -> Outcome {
 async fn unknown_connection_is_not_found() -> Outcome {
     let base = stub().await?;
     assert_eq!(
-        index(&base).files(Uuid::now_v7()).await,
+        index(&base).files(Uuid::now_v7(), OWNER).await,
         Err(IndexError::ConnectionNotFound),
         "a 404 of notes is a connection that does not exist"
     );
@@ -127,7 +128,10 @@ async fn unknown_connection_is_not_found() -> Outcome {
 async fn slow_index_is_unavailable() -> Outcome {
     let base = stub().await?;
     let started = tokio::time::Instant::now();
-    assert_eq!(index(&base).files(SLOW).await, Err(IndexError::Unavailable));
+    assert_eq!(
+        index(&base).files(SLOW, OWNER).await,
+        Err(IndexError::Unavailable)
+    );
     assert!(
         started.elapsed() < Duration::from_secs(3),
         "the read stops at its timeout"
@@ -139,7 +143,7 @@ async fn slow_index_is_unavailable() -> Outcome {
 async fn oversized_index_is_unavailable() -> Outcome {
     let base = stub().await?;
     assert_eq!(
-        index(&base).files(LARGE).await,
+        index(&base).files(LARGE, OWNER).await,
         Err(IndexError::Unavailable),
         "an answer over the bound is not read"
     );
@@ -150,7 +154,7 @@ async fn oversized_index_is_unavailable() -> Outcome {
 async fn other_not_found_is_unavailable() -> Outcome {
     let base = stub().await?;
     assert_eq!(
-        index(&base).files(ROUTE_GONE).await,
+        index(&base).files(ROUTE_GONE, OWNER).await,
         Err(IndexError::Unavailable),
         "a 404 without the code notes.connection.not_found is not a missing connection"
     );
@@ -161,7 +165,7 @@ async fn other_not_found_is_unavailable() -> Outcome {
 async fn redirect_is_unavailable() -> Outcome {
     let base = stub().await?;
     assert_eq!(
-        index(&base).files(MOVED).await,
+        index(&base).files(MOVED, OWNER).await,
         Err(IndexError::Unavailable),
         "a redirect is not followed"
     );

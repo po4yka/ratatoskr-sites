@@ -17,6 +17,23 @@ Who may read and change a site. The owner and the maintainers of Edge use this f
 - `GET /v1/sites` lists the sites of the caller only, at most 100.
 - The routes under `content/` have no user. They follow `sites-delivery.md`.
 
+## Vault connections
+
+- A site reads only the vault connections of its owner. Each read of `GET /internal/connections/{connection_id}/files` of notes has the parameter `owner` with `sites.sites.owner_id` of the site. No value of a request or an event is used for it.
+- Notes answers 404 `notes.connection.not_found` for a connection of another user, as for a missing, failed or removed one. This service cannot tell them apart, so no answer, report or log does.
+
+| Read for | Answer when the owner does not have the connection |
+|---|---|
+| a build, also one after a note change | the build fails with `sites.connection_not_found` and makes no release |
+| a note change: the sites to build and the draft events | the site gets no build and no `evt.sites.draft.changed.v1`; a note that its current release already has still starts a build, which then fails |
+| the scope query of Edge and the drafts | 404 `sites.page_not_found`, as for a note outside the scope |
+| `PUT /v1/sites/{site}/publications/{publication}` with a connection that the publication does not name yet | 404 `sites.connection_not_found`, and nothing is stored |
+
+- The `PUT` answers 503 `sites.service_unavailable` and stores nothing while the notes index is unavailable. With the connection that the publication already names it reads no index, so the owner can narrow the filter at any time.
+- A build that takes the notes of a publication from the current release reads no index and does not ask for the owner.
+
+Tests: `services/sites/tests/connection_owner.rs`.
+
 ## Build commands
 
 - A build command whose tenant does not own the site is handled as one for an unknown site. It makes no build and no release, and its operation fails with `sites.site_not_found`.

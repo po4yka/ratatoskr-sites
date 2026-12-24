@@ -3,8 +3,8 @@
 //! `ratatoskr-notes` serves `GET /internal/connections/{connection}/files` on its loopback domain
 //! listener (workspace change `add-site-publications`, tasks 4.1 to 4.5): `{"files": [...]}` in the
 //! order of the paths, or 404 `notes.connection.not_found`. The build reads the index through the
-//! trait [`NotesIndex`]; production uses [`HttpNotesIndex`], and a test gives a stub. The route
-//! checks no owner: one owner owns every vault connection of the installation.
+//! trait [`NotesIndex`]; production uses [`HttpNotesIndex`], and a test gives a stub. Each read names
+//! the owner of the site for which it is made, and a connection of another user is a missing one.
 
 use std::future::Future;
 use std::time::Duration;
@@ -26,17 +26,20 @@ pub enum IndexError {
     /// index. A later read can succeed.
     #[error("the notes index of the connection is unavailable")]
     Unavailable,
-    /// The connection does not exist in the notes service, or it failed or was removed.
+    /// The connection does not exist in the notes service, it failed or was removed, or it belongs
+    /// to another user. Notes does not say which.
     #[error("the vault connection does not exist")]
     ConnectionNotFound,
 }
 
 /// The source of the index of each vault connection.
 pub trait NotesIndex: Send + Sync {
-    /// Every file of the connection `connection_id`, with its current revision.
+    /// Every file of the connection `connection_id` of the user `owner_id`, with its current
+    /// revision. `owner_id` is the owner in the row of the site, never a value of a request.
     fn files(
         &self,
         connection_id: Uuid,
+        owner_id: Uuid,
     ) -> impl Future<Output = Result<Vec<IndexedFile>, IndexError>> + Send;
 }
 
@@ -68,9 +71,13 @@ impl HttpNotesIndex {
         }
     }
 
-    async fn read(&self, connection_id: Uuid) -> Result<Vec<IndexedFile>, IndexError> {
+    async fn read(
+        &self,
+        connection_id: Uuid,
+        owner_id: Uuid,
+    ) -> Result<Vec<IndexedFile>, IndexError> {
         let uri: Uri = format!(
-            "{}/internal/connections/{connection_id}/files",
+            "{}/internal/connections/{connection_id}/files?owner={owner_id}",
             self.base_url
         )
         .parse()
@@ -102,7 +109,7 @@ impl HttpNotesIndex {
 /// The largest error answer that the index reads.
 const MAX_ERROR_BYTES: usize = 4096;
 
-/// The code of the 404 of notes for a connection that does not exist.
+/// The code of the 404 of notes for a connection that the named owner does not have.
 const CONNECTION_NOT_FOUND: &str = "notes.connection.not_found";
 
 /// What a 404 of notes means: a missing connection only when its body is the envelope with the
@@ -126,8 +133,12 @@ async fn not_found(response: hyper::Response<hyper::body::Incoming>) -> IndexErr
 }
 
 impl NotesIndex for HttpNotesIndex {
-    async fn files(&self, connection_id: Uuid) -> Result<Vec<IndexedFile>, IndexError> {
-        tokio::time::timeout(self.timeout, self.read(connection_id))
+    async fn files(
+        &self,
+        connection_id: Uuid,
+        owner_id: Uuid,
+    ) -> Result<Vec<IndexedFile>, IndexError> {
+        tokio::time::timeout(self.timeout, self.read(connection_id, owner_id))
             .await
             .unwrap_or(Err(IndexError::Unavailable))
     }

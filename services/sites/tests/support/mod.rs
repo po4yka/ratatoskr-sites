@@ -33,6 +33,7 @@ pub(crate) const MAX_NOTE_BYTES: u64 = 64 * 1024 * 1024;
 #[derive(Debug, Clone)]
 pub(crate) struct StubIndex {
     connection: Uuid,
+    owner: Uuid,
     files: Arc<Mutex<Vec<IndexedFile>>>,
     failures: Arc<std::sync::atomic::AtomicUsize>,
 }
@@ -50,9 +51,9 @@ impl StubIndex {
     }
 
     /// What one read of the index answers.
-    fn answer(&self, connection_id: Uuid) -> Result<Vec<IndexedFile>, IndexError> {
-        if connection_id != self.connection {
-            return Err(IndexError::Unavailable);
+    fn answer(&self, connection_id: Uuid, owner_id: Uuid) -> Result<Vec<IndexedFile>, IndexError> {
+        if connection_id != self.connection || owner_id != self.owner {
+            return Err(IndexError::ConnectionNotFound);
         }
         let failing = self.failures.try_update(
             std::sync::atomic::Ordering::SeqCst,
@@ -83,8 +84,9 @@ impl NotesIndex for StubIndex {
     fn files(
         &self,
         connection_id: Uuid,
+        owner_id: Uuid,
     ) -> impl Future<Output = Result<Vec<IndexedFile>, IndexError>> {
-        std::future::ready(self.answer(connection_id))
+        std::future::ready(self.answer(connection_id, owner_id))
     }
 }
 
@@ -219,6 +221,7 @@ impl Fixture {
             deploys_root,
             index: StubIndex {
                 connection,
+                owner,
                 files: Arc::new(Mutex::new(files)),
                 failures: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             },
@@ -227,9 +230,14 @@ impl Fixture {
     }
 
     pub(crate) fn builder(&self) -> ReleaseBuilder<StubIndex> {
+        self.builder_over(self.index.clone())
+    }
+
+    /// As [`Fixture::builder`], with another index than the stub.
+    pub(crate) fn builder_over<I: NotesIndex>(&self, index: I) -> ReleaseBuilder<I> {
         ReleaseBuilder::new(
             self.database.database.clone(),
-            self.index.clone(),
+            index,
             NotesBlobReader::new(self.notes_root.path()),
             self.sites_root.path().to_path_buf(),
         )

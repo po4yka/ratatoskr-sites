@@ -19,6 +19,8 @@ pub(crate) enum Fault {
     SiteNotFound,
     /// The publication does not exist.
     PublicationNotFound,
+    /// The vault connection does not exist, or it belongs to another user.
+    ConnectionNotFound,
     /// The current release holds no page with this slug.
     PageNotFound,
     /// The current release holds no asset with this digest.
@@ -67,6 +69,12 @@ impl Fault {
                 StatusCode::NOT_FOUND,
                 "sites.publication_not_found",
                 "The publication does not exist.",
+                false,
+            ),
+            Self::ConnectionNotFound => (
+                StatusCode::NOT_FOUND,
+                "sites.connection_not_found",
+                "The vault connection does not exist.",
                 false,
             ),
             Self::PageNotFound => (

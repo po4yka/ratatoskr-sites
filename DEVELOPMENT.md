@@ -94,7 +94,7 @@ validates the environment and binds nothing (exit 0 valid, exit 78 invalid).
 | `RATATOSKR__BUS__NKEY_SEED_PATH` | none | The nkey seed of the `SITES` identity, `/etc/ratatoskr/sites.nkey` on the host. Every connection uses the inbox prefix `_INBOX_sites`. |
 | `RATATOSKR__BLOBS__ROOT` | `/mnt/nvme/ratatoskr/blobs/ratatoskr-sites` | The pages and assets of each release. |
 | `RATATOSKR__BLOBS__NOTES_ROOT` | `/mnt/nvme/ratatoskr/blobs/ratatoskr-notes` | The note bytes, read only. |
-| `RATATOSKR__NOTES__BASE_URL` | `http://127.0.0.1:8099` | The notes domain listener; the build reads `GET /internal/connections/{connection}/files` there (30 s, at most 32 MiB). |
+| `RATATOSKR__NOTES__BASE_URL` | `http://127.0.0.1:8099` | The notes domain listener; the service reads `GET /internal/connections/{connection}/files?owner={owner}` there (30 s, at most 32 MiB). |
 | `RATATOSKR__DEPLOYS__ROOT` | `/mnt/nvme/ratatoskr/sites` | The sites tree: the bundles, the links and `site.json` of each site. |
 | `RATATOSKR__DEPLOYS__MAX_BUNDLE_BYTES` | `67108864` | The largest bundle, as the sum of its file sizes, at most 1 GiB. |
 | `RATATOSKR__DEPLOYS__RETENTION` | `5` | How many deploys a site keeps, 2 to 100. |

@@ -32,13 +32,13 @@ type FilesFuture<'a> =
 
 /// [`NotesIndex`] in a form that a route state can hold, for the index of production and of a test.
 pub trait IndexSource: Send + Sync {
-    /// Every file of the connection `connection_id`, with its current revision.
-    fn files_of(&self, connection_id: Uuid) -> FilesFuture<'_>;
+    /// As [`NotesIndex::files`].
+    fn files_of(&self, connection_id: Uuid, owner_id: Uuid) -> FilesFuture<'_>;
 }
 
 impl<I: NotesIndex> IndexSource for I {
-    fn files_of(&self, connection_id: Uuid) -> FilesFuture<'_> {
-        Box::pin(self.files(connection_id))
+    fn files_of(&self, connection_id: Uuid, owner_id: Uuid) -> FilesFuture<'_> {
+        Box::pin(self.files(connection_id, owner_id))
     }
 }
 
@@ -97,7 +97,15 @@ pub async fn in_scope(
     if publications.is_empty() {
         return Ok(None);
     }
-    let files = match index.files_of(connection_id).await {
+    let owner: Option<Uuid> =
+        sqlx::query_scalar("select owner_id from sites.sites where site_id = $1")
+            .bind(site_id)
+            .fetch_optional(database.pool())
+            .await?;
+    let Some(owner) = owner else {
+        return Ok(None);
+    };
+    let files = match index.files_of(connection_id, owner).await {
         Ok(files) => files,
         Err(IndexError::ConnectionNotFound) => return Ok(None),
         Err(IndexError::Unavailable) => return Err(ScopeError::Unavailable),
