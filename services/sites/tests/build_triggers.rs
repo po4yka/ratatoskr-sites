@@ -416,3 +416,29 @@ async fn an_invalid_message_is_not_delivered_again() -> Outcome {
     bus.cleanup().await?;
     fixture.cleanup().await
 }
+
+/// Note changes are the most frequent messages, and their durable has a processor of its own. It
+/// starts the cleanup of the inbox without a message of another durable.
+#[tokio::test]
+async fn a_note_change_deletes_the_old_inbox_rows() -> Outcome {
+    let fixture = Fixture::new().await?;
+    let bus = TestBus::new().await?;
+    sqlx::query(
+        "insert into sites.inbox (consumer, message_id, subject, outcome, consumed_at) \
+         select 'c-' || days, gen_random_uuid(), 'evt.notes.file.changed.v1', 'applied', \
+         now() - days * interval '1 day' from unnest(array[7, 9]) days",
+    )
+    .execute(fixture.database.pool())
+    .await?;
+    let running = fixture.start(&bus, usize::MAX >> 4).await?;
+    changes(&fixture, &bus, &["other.md"]).await?;
+
+    let left: Vec<String> =
+        sqlx::query_scalar("select consumer from sites.inbox where consumer like 'c-%'")
+            .fetch_all(fixture.database.pool())
+            .await?;
+    assert_eq!(left, ["c-7"], "a row older than 8 days is deleted");
+    running.stop().await?;
+    bus.cleanup().await?;
+    fixture.cleanup().await
+}

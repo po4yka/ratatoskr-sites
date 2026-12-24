@@ -15,6 +15,8 @@ How the service moves messages between its database and NATS, when it is ready, 
 - NATS must allow the `SITES` identity to publish each of them. A denied message is one that fails, so it holds back everything after it.
 - The relay publishes in strict order: a message that fails holds back the later ones. It is tried again after 2 seconds, then after twice as long each time, up to 30 seconds, and never given up. A message above the size limit of the server is `undeliverable_at` at once and holds nothing back.
 - `/metrics` gives the number of these messages as the gauge `ratatoskr_sites_outbox_undeliverable`. It is counted in the database at each request, so a restart does not reset it. When the database does not answer, the line is absent.
+- The relay deletes a message 7 days after it was published. Waiting and undeliverable messages stay. No table refers to a row of the outbox or the inbox.
+- Each message has a random id, so the deletion of its row cannot cause a second message. A later release with the content of an earlier one is a new fact, with or without the earlier row.
 
 Tests: `services/sites/tests/outbox_metrics.rs`, `services/sites/tests/outbox_relay.rs`, `services/sites/tests/messaging_tables.rs`.
 
@@ -24,6 +26,7 @@ Tests: `services/sites/tests/outbox_metrics.rs`, `services/sites/tests/outbox_re
 - A message that fails is delivered again after 5 seconds, without a limit. A message that is no valid envelope of its subject is ended at its first delivery.
 - A note change reads the notes index before its transaction. While the index is unavailable, the message is delivered again.
 - After an approval change is stored, the service reads the servable site again and writes `site.json`. When that fails, the message is delivered again, and the redelivery repeats only this part.
+- An inbox row is deleted 8 days after its message was consumed, one day more than the streams keep a message. Each of the four consumers starts this after a message, at most once an hour while no old row is left.
 
 Tests: `services/sites/tests/build_triggers.rs`, `services/sites/tests/gateway_projection.rs`.
 
