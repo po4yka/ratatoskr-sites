@@ -199,6 +199,7 @@ impl<B: SiteBuilds> BuildWorker<B> {
                 operation_ids: rows.iter().filter_map(|row| row.2).collect(),
                 explicit: rows.iter().any(|row| row.1 == "command"),
                 from_release: rows.iter().all(|row| row.1 == "removal"),
+                tried_again: rows.iter().any(|row| row.3 < MAX_ATTEMPTS),
                 retried: rows
                     .iter()
                     .filter(|row| row.3 < MAX_ATTEMPTS)

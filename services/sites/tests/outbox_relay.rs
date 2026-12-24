@@ -30,6 +30,7 @@ async fn relay_publishes_each_row_once() -> Outcome {
             subjects: vec![
                 "evt.sites.release.published.v1".to_owned(),
                 "evt.platform.operation.reported.v1".to_owned(),
+                "evt.platform.notification.raised.v1".to_owned(),
             ],
             ..Default::default()
         })
@@ -53,24 +54,24 @@ async fn relay_publishes_each_row_once() -> Outcome {
     jetstream.delete_stream(&name).await?;
 
     assert_eq!(
-        first?.published, 2,
-        "the report and the release event are published"
+        first?.published, 3,
+        "the release event, the notification and the report are published"
     );
     assert_eq!(
         second?.published, 0,
         "a published row is not published again"
     );
     assert_eq!(
-        again?.published, 2,
+        again?.published, 3,
         "rows that lost their mark are sent again"
     );
-    assert_eq!(messages, 2, "JetStream keeps one copy of each event");
+    assert_eq!(messages, 3, "JetStream keeps one copy of each event");
     assert_eq!(unpublished, 0, "every row is marked published");
     fixture.cleanup().await
 }
 
 /// SITE-027 task 9.5: under only the vendored `SITES` stanza, the relay publishes the draft change
-/// event and the release event, and marks both published.
+/// event, the release event and the notification, and marks them published.
 #[tokio::test]
 async fn outbox_relay_publishes_draft_changed() -> Outcome {
     let fixture = Fixture::new().await?;
@@ -83,13 +84,17 @@ async fn outbox_relay_publishes_draft_changed() -> Outcome {
                 "evt.sites.release.published.v1".to_owned(),
                 "evt.sites.draft.changed.v1".to_owned(),
                 "evt.platform.operation.reported.v1".to_owned(),
+                "evt.platform.notification.raised.v1".to_owned(),
             ],
             ..Default::default()
         })
         .await?;
 
     // The control first: the release event, which the stanza has always allowed.
-    fixture.builder().build(&request(None)).await?;
+    fixture
+        .builder()
+        .build(&request(Some(Uuid::now_v7())))
+        .await?;
     let draft = ratatoskr_sites::events::draft_changed(
         Uuid::now_v7(),
         fixture.owner,
@@ -120,6 +125,10 @@ async fn outbox_relay_publishes_draft_changed() -> Outcome {
         published.contains(&("evt.sites.draft.changed.v1".to_owned(), true)),
         "the draft change event is acknowledged and marked published: {published:?}"
     );
+    assert!(
+        published.contains(&("evt.platform.notification.raised.v1".to_owned(), true)),
+        "the notification is acknowledged and marked published: {published:?}"
+    );
     drop(broker);
     fixture.cleanup().await
 }
@@ -134,7 +143,10 @@ async fn a_failed_message_holds_back_the_later_ones() -> Outcome {
     // No stream takes the release event yet, which the build queues before its report.
     let mut config = async_nats::jetstream::stream::Config {
         name: "ratatoskr_events".to_owned(),
-        subjects: vec!["evt.platform.operation.reported.v1".to_owned()],
+        subjects: vec![
+            "evt.platform.operation.reported.v1".to_owned(),
+            "evt.platform.notification.raised.v1".to_owned(),
+        ],
         ..Default::default()
     };
     jetstream.create_stream(config.clone()).await?;
@@ -156,7 +168,7 @@ async fn a_failed_message_holds_back_the_later_ones() -> Outcome {
     assert_eq!(
         (blocked.published, blocked.failed),
         (0, 1),
-        "the report waits behind the release event"
+        "the notification and the report wait behind the release event"
     );
 
     config
@@ -167,7 +179,7 @@ async fn a_failed_message_holds_back_the_later_ones() -> Outcome {
         .execute(fixture.database.pool())
         .await?;
     let released = relay.pass(&CancellationToken::new()).await?;
-    assert_eq!((released.published, released.failed), (2, 0));
+    assert_eq!((released.published, released.failed), (3, 0));
     let order: Vec<String> =
         sqlx::query_scalar("select subject from sites.outbox order by stream_sequence")
             .fetch_all(fixture.database.pool())
@@ -176,6 +188,7 @@ async fn a_failed_message_holds_back_the_later_ones() -> Outcome {
         order,
         [
             "evt.sites.release.published.v1",
+            "evt.platform.notification.raised.v1",
             "evt.platform.operation.reported.v1"
         ]
     );

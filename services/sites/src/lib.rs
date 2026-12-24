@@ -20,6 +20,7 @@ pub mod effective;
 pub mod events;
 pub mod notes_blobs;
 pub mod notes_index;
+mod notifications;
 mod provenance;
 pub mod release_build;
 pub mod release_read;

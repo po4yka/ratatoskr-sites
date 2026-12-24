@@ -32,19 +32,21 @@ ratatoskr-sites-release      = { version = "0.1.0", path = "crates/release" }
 # of every repository. It holds `ratatoskr-sites-contracts`
 # (SITE-025, group 3): `sites/site-manifest.v1`, `sites/release.v1`, `sites/page.v1` and the site
 # messages.
-ratatoskr-identifiers     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6a51bcfeb44edb3f4fbf6bc6971d584b96bdbe52" }
-ratatoskr-sites-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6a51bcfeb44edb3f4fbf6bc6971d584b96bdbe52" }
+ratatoskr-identifiers     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "9f7512809efa6e96cbd92fc0d3112e8addef711e" }
+ratatoskr-sites-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "9f7512809efa6e96cbd92fc0d3112e8addef711e" }
 # The two notes events that the sites service consumes: `notes.file.changed.v1` and
 # `notes.vault.disconnected.v1` (workspace spec site-publications).
-ratatoskr-notes-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6a51bcfeb44edb3f4fbf6bc6971d584b96bdbe52" }
+ratatoskr-notes-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "9f7512809efa6e96cbd92fc0d3112e8addef711e" }
 # The envelope of the outbox rows, and the operation report `platform.operation.reported.v1` of a
 # build (workspace spec site-publications, "A build is one operation of the sites lane").
-ratatoskr-event-envelope      = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6a51bcfeb44edb3f4fbf6bc6971d584b96bdbe52" }
-ratatoskr-error-contracts     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6a51bcfeb44edb3f4fbf6bc6971d584b96bdbe52" }
-ratatoskr-operation-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6a51bcfeb44edb3f4fbf6bc6971d584b96bdbe52" }
+ratatoskr-event-envelope      = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "9f7512809efa6e96cbd92fc0d3112e8addef711e" }
+ratatoskr-error-contracts     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "9f7512809efa6e96cbd92fc0d3112e8addef711e" }
+ratatoskr-operation-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "9f7512809efa6e96cbd92fc0d3112e8addef711e" }
+# The notification of the owner about a release or about failing rebuilds.
+ratatoskr-notification-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "9f7512809efa6e96cbd92fc0d3112e8addef711e" }
 # The outbox relay, the inbox, the supervised consumers and the readiness of the bus tasks. Its
 # versions of sqlx, async-nats and tokio must match the ones below.
-ratatoskr-service-runtime     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6a51bcfeb44edb3f4fbf6bc6971d584b96bdbe52" }
+ratatoskr-service-runtime     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "9f7512809efa6e96cbd92fc0d3112e8addef711e" }
 
 # ---- persistence ----
 # No `migrate` feature: the schema is one file, `include_str!`d into the binary by

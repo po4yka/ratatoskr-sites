@@ -10,7 +10,7 @@
 ```
  Edge ──loopback 8100──► ratatoskr-sites ──► PostgreSQL schema `sites`
                              │   │   │
-                             │   │   └──► outbox ──► NATS (evt.sites.*, operation reports)
+                             │   │   └──► outbox ──► NATS (evt.sites.*, operation reports, notifications)
                              │   └──► NATS durables: builds, note changes, disconnections, approvals
                              │
                              ├──read-only──► /mnt/nvme/ratatoskr/blobs/ratatoskr-notes

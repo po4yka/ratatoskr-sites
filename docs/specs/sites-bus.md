@@ -11,7 +11,8 @@ How the service moves messages between its database and NATS, when it is ready, 
 
 ## Outbox
 
-- The outbox takes only the subjects `evt.sites.release.published.v1`, `evt.sites.draft.changed.v1` and `evt.platform.operation.reported.v1`.
+- The outbox takes only the subjects `evt.sites.release.published.v1`, `evt.sites.draft.changed.v1`, `evt.platform.operation.reported.v1` and `evt.platform.notification.raised.v1`.
+- NATS must allow the `SITES` identity to publish each of them. A denied message is one that fails, so it holds back everything after it.
 - The relay publishes in strict order: a message that fails holds back the later ones. It is tried again after 2 seconds, then after twice as long each time, up to 30 seconds, and never given up. A message above the size limit of the server is `undeliverable_at` at once and holds nothing back.
 
 Tests: `services/sites/tests/outbox_relay.rs`, `services/sites/tests/messaging_tables.rs`.
