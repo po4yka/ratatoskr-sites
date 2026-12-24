@@ -9,13 +9,14 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use ratatoskr_service_runtime::{ComponentState, Readiness};
+use ratatoskr_service_runtime::{ComponentState, Readiness, connect_when_up};
 use ratatoskr_sites::admin::{RuntimeState, admin_router};
 use ratatoskr_sites::bus;
 use ratatoskr_sites::config::BusConfig;
 use ratatoskr_sites::consumer::Durable;
 use support::bus::{TestBus, nats_url};
 use support::{Failure, Fixture};
+use tokio_util::sync::CancellationToken;
 use tower::ServiceExt as _;
 
 type Outcome = Result<(), Failure>;
@@ -91,11 +92,11 @@ async fn the_connection_waits_for_a_late_server() -> Outcome {
     let readiness = Readiness::new();
     let component = readiness.component("bus");
     let connecting = tokio::spawn(async move {
-        bus::connect_when_up(
-            &format!("nats://{address}"),
-            &BusConfig::default(),
-            &component,
-        )
+        let url = format!("nats://{address}");
+        let identity = BusConfig::default();
+        connect_when_up(&component, &CancellationToken::new(), || {
+            bus::connect(&url, &identity)
+        })
         .await
     });
     let refused = [("bus".to_owned(), ComponentState::Down("disconnected"))];
@@ -115,7 +116,9 @@ async fn the_connection_waits_for_a_late_server() -> Outcome {
         let mut outbound = tokio::net::TcpStream::connect(server).await?;
         tokio::io::copy_bidirectional(&mut inbound, &mut outbound).await
     });
-    let client = tokio::time::timeout(PATIENCE, connecting).await??;
+    let client = tokio::time::timeout(PATIENCE, connecting)
+        .await??
+        .ok_or("the wait was not stopped")?;
     assert!(readiness.is_ready(), "the connection is reported");
     drop(client);
     forward.abort();

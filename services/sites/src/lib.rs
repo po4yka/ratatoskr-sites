@@ -36,10 +36,11 @@ use std::sync::Arc;
 
 use axum::Router;
 use metrics_exporter_prometheus::{PrometheusBuilder, PrometheusHandle};
-use ratatoskr_service_runtime::{Readiness, Supervisor};
+use ratatoskr_service_runtime::{Readiness, Supervisor, connect_when_up};
 use ratatoskr_sites_deploys::{DeployStore, Limits};
 use ratatoskr_sites_persistence::Database;
 use tokio::net::TcpListener;
+use tokio_util::sync::CancellationToken;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt as _;
 use tracing_subscriber::util::SubscriberInitExt as _;
@@ -175,10 +176,7 @@ async fn serve(config: &SitesConfig, metrics: PrometheusHandle) -> Result<(), St
     )
     .map_err(|error| format!("the domain state could not be read: {error}"))?;
     let readiness = Readiness::new();
-    let mut tasks = Supervisor::new(
-        readiness.clone(),
-        tokio_util::sync::CancellationToken::new(),
-    );
+    let mut tasks = Supervisor::new(readiness.clone(), CancellationToken::new());
     let mut runtime = RuntimeState::new(database.clone()).with_deploy_metrics(deploy_jobs.clone());
     if config.bus.url.is_some() {
         runtime = runtime.with_bus(readiness.clone());
@@ -266,12 +264,17 @@ async fn work_until_stopped(
     tasks: &mut Supervisor,
     readiness: &Readiness,
 ) -> Result<(), String> {
-    let mut stop = std::pin::pin!(shutdown_signal());
+    let stop = CancellationToken::new();
+    let signalled = stop.clone();
+    tokio::spawn(async move {
+        shutdown_signal().await;
+        signalled.cancel();
+    });
     let Some(url) = &config.bus.url else {
         tracing::info!(
             "RATATOSKR__BUS__URL is not set; the outbox is not relayed and no durable is read"
         );
-        stop.await;
+        stop.cancelled().await;
         return Ok(());
     };
     let index = notes_index(config);
@@ -283,17 +286,19 @@ async fn work_until_stopped(
     );
     let connection = readiness.component("bus");
     let triggers = triggers::start(tasks, shared, index, builder);
-    let client = tokio::select! {
-        biased;
-        () = &mut stop => return Ok(()),
-        client = bus::connect_when_up(url, &config.bus, &connection) => client,
+    let connected = connect_when_up(&connection, &stop, || {
+        Box::pin(bus::connect(url, &config.bus))
+    })
+    .await;
+    let Some(client) = connected else {
+        return Ok(());
     };
     let started = bus::relay(&shared.database, client.clone()).and_then(|relay| {
         tasks.spawn_relay(relay);
         triggers.consume(tasks, &client, &Durables::production())
     });
     started.map_err(|error| format!("the bus tasks could not start: {error}"))?;
-    stop.await;
+    stop.cancelled().await;
     Ok(())
 }
 
