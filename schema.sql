@@ -212,9 +212,6 @@ create table sites.current_releases (
     made_current_at  timestamptz not null
 );
 
--- The transactional outbox: `evt.sites.release.published.v1` and the operation reports. The relay
--- publishes the rows in the order of `position`, each on its subject, and marks a row published
--- only after the bus acknowledged it.
 -- The opaque reference of a note in the publications of a site, for its owner session (SITE-027).
 -- It names a note; it never decides the scope, which the service decides on each request from the
 -- publications and the notes index.
@@ -226,25 +223,55 @@ create table sites.source_refs (
     unique (site_id, connection_id, path)
 );
 
+-- The transactional outbox and the inbox of `ratatoskr-service-runtime`: its
+-- `sql/messaging.sql` with this schema and the closed list of subjects. The test
+-- `messaging_tables.rs` compares the two.
 create table sites.outbox (
-    event_id      uuid        primary key,
-    position      bigint      generated always as identity,
-    subject       text        not null,
-    payload       jsonb       not null,
-    created_at    timestamptz not null,
-    published_at  timestamptz,
+    message_id       uuid        primary key,
+    position         bigint      generated always as identity,
+    subject          text        not null,
+    payload          jsonb       not null,
+    enqueued_at      timestamptz not null default clock_timestamp(),
+    attempt_count    integer     not null default 0,
+    next_attempt_at  timestamptz not null default clock_timestamp(),
+    claimed_by       uuid,
+    claimed_until    timestamptz,
+    published_at     timestamptz,
+    stream_sequence  bigint,
+    last_error       text,
+    undeliverable_at timestamptz,
 
+    constraint outbox_subject_is_a_message_subject
+        check (subject ~ '^(cmd|evt)(\.[a-z][a-z0-9_-]*){2,}\.v[1-9][0-9]*$'),
+    constraint outbox_payload_is_an_object
+        check (jsonb_typeof(payload) = 'object'),
+    constraint outbox_attempt_count_is_not_negative
+        check (attempt_count >= 0),
+    constraint outbox_claim_is_whole
+        check ((claimed_by is null) = (claimed_until is null)),
+    constraint outbox_last_error_is_a_class
+        check (last_error ~ '^[a-z][a-z0-9_]{0,63}$'),
+    constraint outbox_has_one_final_state
+        check (published_at is null or undeliverable_at is null),
     -- A CLOSED list: a subject that Sites does not publish cannot be inserted.
     constraint outbox_subject_is_known
         check (subject in ('evt.sites.release.published.v1', 'evt.sites.draft.changed.v1',
                            'evt.platform.operation.reported.v1'))
 );
 
-create index outbox_unpublished on sites.outbox (position) where published_at is null;
+create index outbox_unpublished_idx on sites.outbox (position)
+    where published_at is null and undeliverable_at is null;
 
--- The inbox: the id of every consumed bus message, so that a redelivery is applied once.
+-- The inbox: one row for each consumer and message, so that a redelivery is applied once.
 create table sites.inbox (
-    message_id   uuid        primary key,
-    subject      text        not null,
-    consumed_at  timestamptz not null
+    consumer    text        not null,
+    message_id  uuid        not null,
+    subject     text        not null,
+    outcome     text        not null,
+    consumed_at timestamptz not null default clock_timestamp(),
+
+    constraint inbox_message_is_consumed_once
+        primary key (consumer, message_id),
+    constraint inbox_outcome_is_known
+        check (outcome in ('applied', 'skipped', 'rejected'))
 );

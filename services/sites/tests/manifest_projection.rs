@@ -77,7 +77,7 @@ async fn submitted_manifest_alone_serves_nothing() -> Outcome {
         );
     }
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -172,7 +172,7 @@ async fn withdrawal_event_stops_the_site() -> Outcome {
         Some(&serde_json::json!(manifest.digest()))
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }

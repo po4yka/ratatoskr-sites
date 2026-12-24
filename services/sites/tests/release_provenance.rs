@@ -198,7 +198,7 @@ async fn release_made_again_rewrites_its_provenance() -> Outcome {
     built(&fixture).await?;
     assert_eq!(page(&api, "shared/n").await?.status, StatusCode::NOT_FOUND);
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -242,7 +242,7 @@ async fn deleted_publication_shows_no_new_frontmatter_key() -> Outcome {
         "a build from the release shows no key that the page did not show"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -270,7 +270,7 @@ async fn widened_allowlist_shows_no_new_key_in_a_build_from_the_release() -> Out
         "a wider allowlist shows a new key only with a build that reads the notes index"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -331,7 +331,7 @@ async fn selection_inputs_come_from_the_stored_revision() -> Outcome {
     );
     assert_eq!(page(&api, "shared/n").await?.status, StatusCode::NOT_FOUND);
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -386,7 +386,7 @@ async fn publication_of_another_revision_does_not_keep_a_new_key() -> Outcome {
         "pub-r alone never shows the key of a revision that it did not release"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -481,7 +481,7 @@ async fn manual_publication_gains_no_new_attachment_revision() -> Outcome {
         "and the released revision at the same path fails closed too"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }

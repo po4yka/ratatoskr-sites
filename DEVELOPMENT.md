@@ -30,10 +30,11 @@ on a laptop:
 docker run -d --rm --name sites-nats -p 127.0.0.1:4222:4222 nats:2.15.4-alpine -js
 ```
 
-`outbox_relay.rs::outbox_relay_publishes_draft_changed` also needs Docker: it starts its own NATS
+`outbox_relay.rs::outbox_relay_publishes_draft_changed` and
+`outbox_relay.rs::a_failed_message_holds_back_the_later_ones` also need Docker: each starts its own NATS
 server, from the image digest of `ci.yml`, on a free loopback port, with an administrator and only
 the `SITES` stanza of `deploy/nats/identity.conf`, and removes the container at the end. Without
-that image, set `SITES_TEST_NATS_SERVER` to a native `nats-server` (2.10 or later), and the test
+that image, set `SITES_TEST_NATS_SERVER` to a native `nats-server` (2.10 or later), and each test
 runs it as a child process with the same configuration.
 
 The consumer tests (`build_triggers.rs` and the tests after it) make their own command and event
@@ -89,7 +90,7 @@ validates the environment and binds nothing (exit 0 valid, exit 78 invalid).
 | `RATATOSKR__DATABASE__ACQUIRE_TIMEOUT_SECONDS` | `5` | 1 to 60. |
 | `RATATOSKR__ADMIN__BIND` | `127.0.0.1:9472` | The operator listener. |
 | `RATATOSKR__API__LISTEN_ADDRESS` | `127.0.0.1:8100` | The domain API listener. It must differ from the operator listener. |
-| `RATATOSKR__BUS__URL` | none | The NATS server, for example `nats://127.0.0.1:4222`. Without it no outbox relay runs, the events stay in the outbox, and no durable is read. |
+| `RATATOSKR__BUS__URL` | none | The NATS server, for example `nats://127.0.0.1:4222`. Without it no outbox relay runs, the events stay in the outbox, and no durable is read. With it, readiness needs the bus and the durables (`docs/specs/sites-bus.md`). |
 | `RATATOSKR__BUS__NKEY_SEED_PATH` | none | The nkey seed of the `SITES` identity, `/etc/ratatoskr/sites.nkey` on the host. Every connection uses the inbox prefix `_INBOX_sites`. |
 | `RATATOSKR__BLOBS__ROOT` | `/mnt/nvme/ratatoskr/blobs/ratatoskr-sites` | The pages and assets of each release. |
 | `RATATOSKR__BLOBS__NOTES_ROOT` | `/mnt/nvme/ratatoskr/blobs/ratatoskr-notes` | The note bytes, read only. |
@@ -98,7 +99,7 @@ validates the environment and binds nothing (exit 0 valid, exit 78 invalid).
 | `RATATOSKR__DEPLOYS__MAX_BUNDLE_BYTES` | `67108864` | The largest bundle, as the sum of its file sizes, at most 1 GiB. |
 | `RATATOSKR__DEPLOYS__RETENTION` | `5` | How many deploys a site keeps, 2 to 100. |
 | `RATATOSKR__DEPLOYS__VERIFIER__*` | none | The proof tools; see "Site bundle verifier" below. |
-| `RATATOSKR__SHUTDOWN__GRACE_SECONDS` | `10` | How long in-flight requests may take after SIGTERM, 1 to 60. |
+| `RATATOSKR__SHUTDOWN__GRACE_SECONDS` | `10` | How long in-flight requests may take after SIGTERM, 1 to 60. The bus tasks get the same time after them. |
 | `RATATOSKR__TELEMETRY__LOG_FORMAT` | `text` | `text` or `json`. |
 | `RATATOSKR__TELEMETRY__LOG_FILTER` | `info` | A tracing `EnvFilter` directive string. |
 

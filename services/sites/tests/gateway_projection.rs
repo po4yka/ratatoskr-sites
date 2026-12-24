@@ -88,7 +88,7 @@ async fn approval_writes_projection_with_hostname() -> Outcome {
         "site.json names the approved hostname: {written:?}"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -112,7 +112,7 @@ async fn hostname_change_rewrites_projection() -> Outcome {
         "site.json lists new.example and not old.example: {written:?}"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -139,7 +139,30 @@ async fn withdrawal_rewrites_projection_within_five_seconds() -> Outcome {
         "within five seconds site.json is not approved and lists no hostname: {written:?}"
     );
 
-    running.stop().await;
+    running.stop().await?;
+    bus.cleanup().await?;
+    fixture.cleanup().await
+}
+
+/// The projection is written after the commit, so a redelivery of the approval must write it too,
+/// although the inbox already holds the event.
+#[tokio::test]
+async fn a_projection_that_failed_is_written_on_the_redelivery() -> Outcome {
+    let fixture = Fixture::new().await?;
+    let bus = TestBus::new().await?;
+    // A file in the place of the site directory: the projection cannot be written.
+    let directory = fixture.deploys_root.path().join(SITE);
+    std::fs::write(&directory, b"")?;
+    let running = fixture.start(&bus, usize::MAX >> 4).await?;
+
+    publish(&fixture, &bus, "r.example.test", true).await?;
+    bus.delivered(Durable::Approvals, 2).await?;
+    std::fs::remove_file(&directory)?;
+    bus.settled(Durable::Approvals).await?;
+    let written = projection(&fixture).ok_or("the redelivery wrote no projection")?;
+    assert_eq!(hostnames(&written), ["r.example.test"]);
+
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }

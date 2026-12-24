@@ -15,6 +15,7 @@ use ratatoskr_sites_publications::{BuildError, IndexedFile, Publication, Publica
 use ratatoskr_sites_release::{Built, PublicationInput, SiteInput, build_release, selected_notes};
 use uuid::Uuid;
 
+use crate::bus;
 use crate::effective::effective_set;
 use crate::events::{self, BuildReport};
 use crate::notes_blobs::{NotesBlobError, NotesBlobReader};
@@ -256,7 +257,11 @@ impl<I: NotesIndex> ReleaseBuilder<I> {
             if transient && job.retried.contains(&operation_id) {
                 continue;
             }
-            if let Err(error) = report(&self.database, owner, operation_id, &outcome).await {
+            let reported = async {
+                let mut connection = self.database.pool().acquire().await?;
+                report(&mut connection, owner, operation_id, &outcome).await
+            };
+            if let Err(error) = reported.await {
                 // The outcome of the build stays the answer; Platform's stale-operation reaper
                 // ends an operation whose report is lost.
                 tracing::error!(%error, %operation_id, "the report of a build could not be written");
@@ -555,12 +560,10 @@ impl<I: NotesIndex> ReleaseBuilder<I> {
     ) -> Result<(), BuildFailure> {
         let event_id = Uuid::now_v7();
         let envelope = events::release_published(event_id, owner, release_id, &built.release)
-            .map_err(|error| error.to_string())
-            .and_then(|envelope| serde_json::to_value(envelope).map_err(|error| error.to_string()))
-            .map_err(|detail| {
+            .map_err(|error| {
                 BuildFailure::Build(BuildError {
                     class: ratatoskr_sites_release::PAGE_INVALID,
-                    detail,
+                    detail: error.to_string(),
                 })
             })?;
         let mut transaction = self
@@ -632,28 +635,21 @@ impl<I: NotesIndex> ReleaseBuilder<I> {
         .execute(&mut *transaction)
         .await
         .map_err(BuildFailure::Database)?;
-        sqlx::query(
-            "insert into sites.outbox (event_id, subject, payload, created_at) \
-             values ($1, $2, $3, now())",
-        )
-        .bind(event_id)
-        .bind(events::RELEASE_PUBLISHED)
-        .bind(envelope)
-        .execute(&mut *transaction)
-        .await
-        .map_err(BuildFailure::Database)?;
+        bus::enqueue(&mut transaction, &envelope)
+            .await
+            .map_err(BuildFailure::Database)?;
         transaction.commit().await.map_err(BuildFailure::Database)
     }
 }
 
-/// Write the report of the operation to the outbox. A report that cannot be built is logged:
+/// Queue the report of the operation in the transaction of `connection`. A report that cannot be built is logged:
 /// Platform's stale-operation reaper ends an operation whose report is lost.
 pub(crate) async fn report(
-    database: &Database,
+    connection: &mut sqlx::PgConnection,
     owner: Uuid,
     operation_id: Uuid,
     outcome: &Result<BuildOutcome, BuildFailure>,
-) -> Result<(), BuildFailure> {
+) -> Result<(), sqlx::Error> {
     let event_id = Uuid::now_v7();
     let (class, message) = match outcome {
         Ok(_) => (String::new(), String::new()),
@@ -669,27 +665,13 @@ pub(crate) async fn report(
             retryable: failure.retryable(),
         },
     };
-    let envelope = events::build_reported(event_id, owner, operation_id, report)
-        .map_err(|error| error.to_string())
-        .and_then(|envelope| serde_json::to_value(envelope).map_err(|error| error.to_string()));
-    let envelope = match envelope {
-        Ok(envelope) => envelope,
+    match events::build_reported(event_id, owner, operation_id, report) {
+        Ok(envelope) => bus::enqueue(connection, &envelope).await,
         Err(error) => {
             tracing::error!(%error, %operation_id, "a build report could not be built");
-            return Ok(());
+            Ok(())
         }
-    };
-    sqlx::query(
-        "insert into sites.outbox (event_id, subject, payload, created_at) \
-         values ($1, $2, $3, now())",
-    )
-    .bind(event_id)
-    .bind(events::OPERATION_REPORTED)
-    .bind(envelope)
-    .execute(database.pool())
-    .await
-    .map_err(BuildFailure::Database)?;
-    Ok(())
+    }
 }
 
 /// Lock the current-release row of `site_id` until the transaction ends, so the provenance of a

@@ -28,20 +28,23 @@ ratatoskr-sites-release      = { version = "0.1.0", path = "crates/release" }
 # ---- fleet contracts ----
 # One revision for every `ratatoskr-*` git dependency: Cargo treats two revisions of one git
 # repository as two different crates, so a mixed pin would split the shared types in two.
-# f8e3d4d1 is the one contracts revision of the whole fleet (workspace check
-# every_rust_repository_resolves_one_contracts_revision). It holds `ratatoskr-sites-contracts`
+# The workspace check every_rust_repository_resolves_one_contracts_revision compares the revision
+# of every repository. It holds `ratatoskr-sites-contracts`
 # (SITE-025, group 3): `sites/site-manifest.v1`, `sites/release.v1`, `sites/page.v1` and the site
 # messages.
-ratatoskr-identifiers     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
-ratatoskr-sites-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
+ratatoskr-identifiers     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6a51bcfeb44edb3f4fbf6bc6971d584b96bdbe52" }
+ratatoskr-sites-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6a51bcfeb44edb3f4fbf6bc6971d584b96bdbe52" }
 # The two notes events that the sites service consumes: `notes.file.changed.v1` and
 # `notes.vault.disconnected.v1` (workspace spec site-publications).
-ratatoskr-notes-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
+ratatoskr-notes-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6a51bcfeb44edb3f4fbf6bc6971d584b96bdbe52" }
 # The envelope of the outbox rows, and the operation report `platform.operation.reported.v1` of a
 # build (workspace spec site-publications, "A build is one operation of the sites lane").
-ratatoskr-event-envelope      = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
-ratatoskr-error-contracts     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
-ratatoskr-operation-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "f8e3d4d17ef51a0122856d6bd02d486490c984af" }
+ratatoskr-event-envelope      = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6a51bcfeb44edb3f4fbf6bc6971d584b96bdbe52" }
+ratatoskr-error-contracts     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6a51bcfeb44edb3f4fbf6bc6971d584b96bdbe52" }
+ratatoskr-operation-contracts = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6a51bcfeb44edb3f4fbf6bc6971d584b96bdbe52" }
+# The outbox relay, the inbox, the supervised consumers and the readiness of the bus tasks. Its
+# versions of sqlx, async-nats and tokio must match the ones below.
+ratatoskr-service-runtime     = { git = "https://github.com/po4yka/ratatoskr-contracts.git", rev = "6a51bcfeb44edb3f4fbf6bc6971d584b96bdbe52" }
 
 # ---- persistence ----
 # No `migrate` feature: the schema is one file, `include_str!`d into the binary by
@@ -107,12 +110,12 @@ sha2 = { version = "0.11", default-features = false }
 toml = { version = "1.2", default-features = false, features = ["parse", "serde", "std"] }
 
 # ---- the bus ----
-# The outbox relay publishes to JetStream under the SITES identity, with its own inbox prefix
-# (workspace spec fleet-bus-topology). The version of ratatoskr-notes.
+# The connection of the SITES identity, with its nkey and its own inbox prefix (workspace spec
+# fleet-bus-topology). `ratatoskr-service-runtime` relays and consumes over it. The version of ratatoskr-notes.
 async-nats = { version = "0.53.0", default-features = false, features = ["server_2_10", "server_2_11", "server_2_12", "server_2_14", "service", "aws-lc-rs", "jetstream", "nkeys", "crypto", "object-store", "kv", "websockets", "nuid"] }
-# The stop of the relay when the process stops.
+# The stop of the bus tasks when the process stops.
 tokio-util = { version = "0.7", default-features = false, features = ["rt"] }
-# The message stream of a pull consumer. The version of ratatoskr-notes.
+# The body stream that the sites gateway forwards. The version of ratatoskr-notes.
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 
 # ---- configuration ----

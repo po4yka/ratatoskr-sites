@@ -75,7 +75,7 @@ async fn suspended_publication_does_not_build() -> Outcome {
         .ok_or("the site keeps its release")?;
     assert_eq!(after, before, "the current release does not change");
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -107,7 +107,7 @@ async fn withdrawn_site_is_indistinguishable_from_unknown() -> Outcome {
 
     assert_same_as_unknown(&fixture.api().await?, SITE, "never-was").await?;
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }

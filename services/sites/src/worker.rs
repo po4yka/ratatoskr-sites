@@ -124,7 +124,9 @@ pub fn build_queue<B: SiteBuilds>(shared: Shared, builds: B) -> (BuildQueue, Bui
 
 impl<B: SiteBuilds> BuildWorker<B> {
     /// Build the requested sites until `stop`. A build that runs when `stop` comes ends first.
-    pub async fn run(mut self, stop: CancellationToken) {
+    ///
+    /// The worker can run again after this future ended or panicked: the requests are rows.
+    pub async fn run(&mut self, stop: CancellationToken) {
         let mut sweep = tokio::time::interval(SWEEP_INTERVAL);
         loop {
             tokio::select! {
