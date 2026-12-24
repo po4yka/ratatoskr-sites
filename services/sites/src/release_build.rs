@@ -114,8 +114,8 @@ pub enum BuildFailure {
     /// A stored publication does not satisfy the contract.
     #[error("a publication of the site is not valid")]
     PublicationInvalid,
-    /// The notes service does not know a vault connection of a publication: it failed or was
-    /// removed.
+    /// The notes service does not know a vault connection of a publication for the owner of the
+    /// site: it failed, was removed, or belongs to another user.
     #[error("a vault connection of the site does not exist")]
     ConnectionNotFound,
     /// The notes index of a connection could not be read.
@@ -381,7 +381,7 @@ impl<I: NotesIndex> ReleaseBuilder<I> {
             // The current release keeps the pages of the suspended publication.
             return Err(BuildFailure::PublicationSuspended);
         }
-        let indexes = self.indexes(job, &rows).await?;
+        let indexes = self.indexes(job, owner, &rows).await?;
         let site = site_input(site_id, &rows, &indexes)?;
         let publications: Vec<(Uuid, String)> = rows
             .iter()
@@ -398,6 +398,7 @@ impl<I: NotesIndex> ReleaseBuilder<I> {
     async fn indexes(
         &self,
         job: &BuildJob,
+        owner: Uuid,
         rows: &[PublicationRow],
     ) -> Result<BTreeMap<FilesKey, Vec<IndexedFile>>, BuildFailure> {
         let mut indexes: BTreeMap<FilesKey, Vec<IndexedFile>> = BTreeMap::new();
@@ -425,13 +426,12 @@ impl<I: NotesIndex> ReleaseBuilder<I> {
                 indexes.entry((row.connection_id, None))
             {
                 let files =
-                    self.index
-                        .files(row.connection_id)
-                        .await
-                        .map_err(|error| match error {
+                    self.index.files(row.connection_id, owner).await.map_err(
+                        |error| match error {
                             IndexError::Unavailable => BuildFailure::IndexUnavailable,
                             IndexError::ConnectionNotFound => BuildFailure::ConnectionNotFound,
-                        })?;
+                        },
+                    )?;
                 vacant.insert(files);
             }
         }

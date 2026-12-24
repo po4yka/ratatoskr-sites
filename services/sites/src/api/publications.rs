@@ -15,6 +15,7 @@ use uuid::Uuid;
 use super::ApiState;
 use super::fault::Fault;
 use super::manage::MAX_LISTED;
+use crate::notes_index::IndexError;
 use crate::worker::request_removal_build;
 
 /// The most items of one list of a publication.
@@ -163,6 +164,9 @@ pub(crate) async fn read(
 
 /// `PUT /v1/sites/{site}/publications/{publication}`: create or replace a publication of an
 /// existing site. A new vault connection makes a suspended publication active again.
+///
+/// A connection that the publication does not name yet must be one of the owner of the site. The
+/// same connection is not read again, so a filter can become narrower while the connection is gone.
 pub(crate) async fn write(
     State(state): State<Arc<ApiState>>,
     Path((site, publication)): Path<(String, String)>,
@@ -173,14 +177,23 @@ pub(crate) async fn write(
     if !body.is_valid() {
         return Err(Fault::Invalid);
     }
-    let existed: bool = sqlx::query_scalar(
-        "select exists (select 1 from sites.publications where site_id = $1 \
-         and publication_id = $2)",
+    let before: Option<(Uuid, Option<Uuid>)> = sqlx::query_as(
+        "select s.owner_id, p.connection_id from sites.sites s left join sites.publications p \
+         on p.site_id = s.site_id and p.publication_id = $2 where s.site_id = $1",
     )
     .bind(&site)
     .bind(publication.as_str())
-    .fetch_one(state.database.pool())
+    .fetch_optional(state.database.pool())
     .await?;
+    let (owner, connection) = before.ok_or(Fault::SiteNotFound)?;
+    if connection != Some(body.connection_id) {
+        let index = &state.notes.index;
+        match index.files_of(body.connection_id, owner).await {
+            Ok(_) => {}
+            Err(IndexError::ConnectionNotFound) => return Err(Fault::ConnectionNotFound),
+            Err(IndexError::Unavailable) => return Err(Fault::Unavailable),
+        }
+    }
     let written: Option<Row> = sqlx::query_as(AssertSqlSafe(format!(
         "insert into sites.publications (site_id, publication_id, connection_id, mode, \
          release_mode, state, included_folders, excluded_folders, included_tags, \
@@ -212,7 +225,7 @@ pub(crate) async fn write(
     .fetch_optional(state.database.pool())
     .await?;
     let written = written.ok_or(Fault::SiteNotFound)?;
-    if existed {
+    if connection.is_some() {
         // A changed publication can select fewer notes: build their links out of the kept pages.
         removal_build(&state, &site).await?;
     }
