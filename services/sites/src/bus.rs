@@ -128,6 +128,17 @@ pub async fn enqueue(
     Ok(())
 }
 
+/// How many messages of the outbox will never be published, because the server cannot take them.
+///
+/// # Errors
+///
+/// `sqlx::Error` when the query fails.
+pub(crate) async fn undeliverable(database: &Database) -> Result<i64, sqlx::Error> {
+    let mut connection = database.pool().acquire().await?;
+    let stats = Outbox::new(schema()?).stats(&mut connection).await?;
+    Ok(stats.undeliverable)
+}
+
 /// The schema of the service, as the crate wants it.
 fn schema() -> Result<SchemaName, sqlx::Error> {
     SchemaName::parse(SCHEMA).map_err(|error| sqlx::Error::Configuration(error.into()))

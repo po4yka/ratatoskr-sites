@@ -135,6 +135,7 @@ Stable deploy errors include `sites.bundle.provenance_invalid` (422), `sites.bun
 The operator `/metrics` exposes `ratatoskr_sites_bundle_verifications_total` and
 `ratatoskr_sites_bundle_activations_total`, with only the fixed `outcome` values `success`,
 `rejected`, `busy`, `unavailable`, `timeout` and `cancelled`. No proof or repository field is a label.
+The gauge `ratatoskr_sites_outbox_undeliverable` counts the bus messages that will never be published.
 See [DEVELOPMENT.md](DEVELOPMENT.md) for the runtime tools and genuine-proof acceptance lane.
 
 ## The HTML of a page
