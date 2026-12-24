@@ -71,9 +71,15 @@ selects it by the rules above.
 ### Slugs
 
 The address of a page is its slug. The frontmatter key `slug` sets it. Without that key, the slug is
-the vault path without `.md`, in lower case, with each run of characters other than ASCII letters,
-digits and `/` replaced by one `-`. When two selected notes get the same slug, the build fails with
-`sites.slug_collision` and the current release stays. Give one of the notes a `slug` key.
+the vault path without `.md`, in lower case, with Cyrillic letters written in Latin letters and with
+each run of characters other than ASCII letters, digits and `/` replaced by one `-`. So
+`Заметка о сети.md` gets the address `zametka-o-seti`.
+
+Two problems stop the build, and the current release stays. In both cases, give a note a `slug` key:
+
+- Two selected notes get the same slug: `sites.slug_collision`, which names both notes.
+- A folder or note name in another script, such as `日本語`, gives no letter or digit:
+  `sites.slug_invalid`, which names the note.
 
 ### What the privacy rules remove
 

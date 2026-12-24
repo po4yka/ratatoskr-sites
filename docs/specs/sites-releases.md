@@ -4,12 +4,17 @@ How a build names its pages and its release, and what a reader of a release can 
 
 ## Slugs
 
-- A page takes the frontmatter `slug` of its note. Without one, the slug is the vault path without `.md`, lower-cased, with each run of characters other than ASCII letters, digits and `/` replaced by one `-`.
+- A page takes the frontmatter `slug` of its note. Without one, the slug comes from the vault path without `.md`: in Unicode NFC, lower-cased, with each Cyrillic letter of the table below transliterated, and then with each run of characters other than ASCII letters, digits and `/` replaced by one `-`. `Заметка о сети.md` gives `zametka-o-seti`.
+- One table serves every language: а a, б b, в v, г g, д d, е e, ё yo, ж zh, з z, и i, й y, к k, л l, м m, н n, о o, п p, р r, с s, т t, у u, ф f, х kh, ц ts, ч ch, ш sh, щ shch, ы y, э e, ю yu, я ya; ґ g, є ye, і i, ї yi, ў u. The signs ъ and ь give nothing.
+- A composed and a decomposed form of one path give one slug.
+- A character that is not in the table, for example `é` or `日`, is part of a run and becomes `-`.
+- A folder or file name that has a non-ASCII character and gives no ASCII letter or digit fails the build with `sites.slug_invalid`, and the detail names the file. A name of ASCII characters only, such as `!!!`, still gives `-`.
+- A frontmatter `slug` is never transliterated, and with one the path is not read.
 - A slug outside the grammar of `Slug`, or a frontmatter `slug` that is not a string, fails the build with `sites.slug_invalid`. The operation detail names the file.
 - Two selected files with one slug fail the build with `sites.slug_collision`, and the detail names both.
 - A failed build makes no release.
 
-Tests: `crates/publications/tests/slug.rs`.
+Tests: `crates/publications/tests/slug.rs`, `crates/release/tests/contract_markup.rs`.
 
 ## Release id
 
