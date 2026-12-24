@@ -1,12 +1,11 @@
 //! The management routes that Edge forwards with the owner claims (ADR-0017, class
 //! `management`), and the loopback route of the active manifest that Edge reads to approve it.
 
-use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::{ConnectInfo, Path, State};
+use axum::extract::{Path, State};
 use axum::http::HeaderMap;
 use ratatoskr_sites_contracts::{SiteId, SiteManifest};
 use serde::Serialize;
@@ -41,6 +40,17 @@ pub(crate) fn owner_of(headers: &HeaderMap) -> Option<Uuid> {
         .and_then(|value| Uuid::parse_str(value).ok())
 }
 
+/// Whether `user` owns `site`. A site that does not exist has no owner.
+pub(crate) async fn owns(state: &ApiState, user: Uuid, site: &str) -> Result<bool, Fault> {
+    Ok(sqlx::query_scalar(
+        "select exists (select 1 from sites.sites where site_id = $1 and owner_id = $2)",
+    )
+    .bind(site)
+    .bind(user)
+    .fetch_one(state.database.pool())
+    .await?)
+}
+
 /// One site of `GET /v1/sites`.
 #[derive(Debug, Serialize)]
 struct SiteState {
@@ -50,17 +60,20 @@ struct SiteState {
     approval_state: &'static str,
 }
 
-/// `GET /v1/sites`: the sites in ascending `site_id`, at most [`MAX_LISTED`].
+/// `GET /v1/sites`: the sites of the caller in ascending `site_id`, at most [`MAX_LISTED`].
 pub(crate) async fn list_sites(
     State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
 ) -> Result<Json<serde_json::Value>, Fault> {
     type Row = (String, Option<String>, Option<String>, Option<String>);
+    let owner = owner_of(&headers).ok_or(Fault::Unauthenticated)?;
     let rows: Vec<Row> = sqlx::query_as(
         "select s.site_id, m.digest, a.approved_digest, a.state from sites.sites s \
          left join sites.site_manifests m on m.site_id = s.site_id and m.is_active \
          left join sites.approval_projection a on a.site_id = s.site_id \
-         order by s.site_id limit $1",
+         where s.owner_id = $1 order by s.site_id limit $2",
     )
+    .bind(owner)
     .bind(MAX_LISTED)
     .fetch_all(state.database.pool())
     .await?;
@@ -113,12 +126,17 @@ impl ManifestView {
     }
 }
 
-/// The active manifest of `site`.
-async fn active(state: &ApiState, site: &str) -> Result<Json<ManifestView>, Fault> {
+/// `GET /v1/sites/{site}/manifest` and `GET /internal/sites/{site}/manifest`: the active manifest.
+/// Edge reads the internal one to approve the active digest, and for an anonymous reader with the
+/// claim of the user who approved the site.
+pub(crate) async fn get_manifest(
+    State(state): State<Arc<ApiState>>,
+    Path(site): Path<String>,
+) -> Result<Json<ManifestView>, Fault> {
     let row: Option<(String, Vec<u8>)> = sqlx::query_as(
         "select digest, manifest from sites.site_manifests where site_id = $1 and is_active",
     )
-    .bind(site)
+    .bind(&site)
     .fetch_optional(state.database.pool())
     .await?;
     let (digest, bytes) = row.ok_or(Fault::SiteNotFound)?;
@@ -126,29 +144,9 @@ async fn active(state: &ApiState, site: &str) -> Result<Json<ManifestView>, Faul
     Ok(Json(ManifestView::of(&manifest, digest)))
 }
 
-/// `GET /v1/sites/{site}/manifest`: the active manifest, or 404 `sites.site_not_found`.
-pub(crate) async fn get_manifest(
-    State(state): State<Arc<ApiState>>,
-    Path(site): Path<String>,
-) -> Result<Json<ManifestView>, Fault> {
-    active(&state, &site).await
-}
-
-/// `GET /internal/sites/{site}/manifest`: as [`get_manifest`], only to a loopback peer. Edge reads
-/// it to approve the active digest.
-pub(crate) async fn internal_manifest(
-    State(state): State<Arc<ApiState>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    Path(site): Path<String>,
-) -> Result<Json<ManifestView>, Fault> {
-    if !peer.ip().is_loopback() {
-        return Err(Fault::Forbidden);
-    }
-    active(&state, &site).await
-}
-
 /// `PUT /v1/sites/{site}/manifest`: store a valid manifest by its digest and make it the active
-/// one. A new site gets the owner of the request.
+/// one. A new site gets the owner of the request. The site of another owner is refused as an unknown
+/// one, and nothing changes.
 pub(crate) async fn put_manifest(
     State(state): State<Arc<ApiState>>,
     Path(site): Path<String>,
@@ -167,14 +165,20 @@ pub(crate) async fn put_manifest(
     }
     let digest = ratatoskr_sites_manifest::digest(&body);
     let mut transaction = state.database.pool().begin().await?;
-    sqlx::query(
+    // One statement makes the site or proves its owner. When another submission makes the same site
+    // now, it waits for that transaction and then reads the owner that won.
+    let claimed = sqlx::query(
         "insert into sites.sites (site_id, owner_id, created_at) values ($1, $2, now()) \
-         on conflict (site_id) do nothing",
+         on conflict (site_id) do update set owner_id = excluded.owner_id \
+         where sites.sites.owner_id = excluded.owner_id",
     )
     .bind(site.as_str())
     .bind(owner)
     .execute(&mut *transaction)
     .await?;
+    if claimed.rows_affected() == 0 {
+        return Err(Fault::SiteNotFound);
+    }
     sqlx::query(
         "update sites.site_manifests set is_active = false where site_id = $1 and is_active \
          and digest <> $2",
@@ -231,14 +235,6 @@ pub(crate) async fn list_releases(
     Path(site): Path<String>,
 ) -> Result<Json<serde_json::Value>, Fault> {
     let pool = state.database.pool();
-    let known: bool =
-        sqlx::query_scalar("select exists (select 1 from sites.sites where site_id = $1)")
-            .bind(&site)
-            .fetch_one(pool)
-            .await?;
-    if !known {
-        return Err(Fault::SiteNotFound);
-    }
     let current: Option<String> =
         sqlx::query_scalar("select release_id from sites.current_releases where site_id = $1")
             .bind(&site)

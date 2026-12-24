@@ -133,14 +133,6 @@ pub(crate) async fn list(
     Path(site): Path<String>,
 ) -> Result<Json<serde_json::Value>, Fault> {
     let pool = state.database.pool();
-    let known: bool =
-        sqlx::query_scalar("select exists (select 1 from sites.sites where site_id = $1)")
-            .bind(&site)
-            .fetch_one(pool)
-            .await?;
-    if !known {
-        return Err(Fault::SiteNotFound);
-    }
     let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(format!(
         "select {COLUMNS} from sites.publications where site_id = $1 \
          order by publication_id limit $2"

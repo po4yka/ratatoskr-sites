@@ -12,6 +12,8 @@ use metrics_exporter_prometheus::PrometheusHandle;
 use ratatoskr_service_runtime::{ComponentState, Readiness};
 use ratatoskr_sites_persistence::Database;
 
+use crate::bus;
+
 /// The facts that readiness is computed from.
 #[derive(Debug)]
 pub struct RuntimeState {
@@ -115,10 +117,22 @@ async fn ready(State(state): State<AdminState>) -> (StatusCode, String) {
     (StatusCode::SERVICE_UNAVAILABLE, down)
 }
 
+/// The recorded metrics, the outcomes of the deploys, and the outbox messages that will never be
+/// published.
 async fn render_metrics(State(state): State<AdminState>) -> impl IntoResponse {
     let mut output = state.metrics.render();
     if let Some(deploys) = &state.runtime.deploys {
         output.push_str(&deploys.operation_metrics());
+    }
+    match bus::undeliverable(&state.runtime.database).await {
+        Ok(count) => {
+            output.push_str("# TYPE ratatoskr_sites_outbox_undeliverable gauge\n");
+            output.push_str("ratatoskr_sites_outbox_undeliverable ");
+            output.push_str(&count.to_string());
+            output.push('\n');
+        }
+        // No line is better than a wrong number.
+        Err(error) => tracing::warn!(%error, "the outbox could not be counted"),
     }
     output
 }
