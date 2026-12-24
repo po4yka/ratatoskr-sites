@@ -13,8 +13,9 @@ use ratatoskr_event_envelope::{CommandEnvelope, EnvelopeSchemaVersion, EventEnve
 use ratatoskr_identifiers::{
     CommandId, EntityRef, EventId, Extensions, OperationId, TenantRef, UserId, WireTimestamp,
 };
+use ratatoskr_service_runtime::{Readiness, Supervisor};
 use ratatoskr_sites::config::BusConfig;
-use ratatoskr_sites::consumer::{BusTarget, Durable, DurableSpec, Durables};
+use ratatoskr_sites::consumer::{Durable, DurableSpec, Durables};
 use ratatoskr_sites_contracts::{ReleaseBuildRequested, SiteId};
 use uuid::Uuid;
 
@@ -87,36 +88,44 @@ impl TestBus {
                 30,
             ),
         };
-        for durable in ALL {
-            let spec = durables.spec(durable);
-            jetstream
-                .create_consumer_on_stream(
-                    pull::Config {
-                        durable_name: Some(spec.durable.clone()),
-                        filter_subject: spec.filter.clone(),
-                        ack_policy: AckPolicy::Explicit,
-                        ack_wait: spec.ack_wait,
-                        deliver_policy: DeliverPolicy::All,
-                        max_deliver: -1,
-                        ..Default::default()
-                    },
-                    spec.stream.as_str(),
-                )
-                .await?;
-        }
-        Ok(Self {
+        let bus = Self {
             jetstream,
             prefix,
             durables,
-        })
+        };
+        for durable in ALL {
+            bus.provision(durable).await?;
+        }
+        Ok(bus)
     }
 
-    /// The server and the identity that the service connects with.
-    pub(crate) fn target() -> BusTarget {
-        BusTarget {
-            url: nats_url(),
-            bus: BusConfig::default(),
-        }
+    /// Create `durable` as Edge does.
+    pub(crate) async fn provision(&self, durable: Durable) -> Result<(), Failure> {
+        let spec = self.durables.spec(durable);
+        self.jetstream
+            .create_consumer_on_stream(
+                pull::Config {
+                    durable_name: Some(spec.durable.clone()),
+                    filter_subject: spec.filter.clone(),
+                    ack_policy: AckPolicy::Explicit,
+                    ack_wait: spec.ack_wait,
+                    deliver_policy: DeliverPolicy::All,
+                    max_deliver: -1,
+                    ..Default::default()
+                },
+                spec.stream.as_str(),
+            )
+            .await?;
+        Ok(())
+    }
+
+    /// Delete `durable`, as an operator could.
+    pub(crate) async fn withdraw(&self, durable: Durable) -> Result<(), Failure> {
+        let spec = self.durables.spec(durable);
+        self.jetstream
+            .delete_consumer_from_stream(&spec.durable, &spec.stream)
+            .await?;
+        Ok(())
     }
 
     /// Publish `body` on `subject` under the prefix of this test.
@@ -146,6 +155,28 @@ impl TestBus {
         })
         .await;
         waited.map_err(|_| format!("{} did not settle", spec.durable))?
+    }
+
+    /// How many messages `durable` has delivered. A redelivery counts too.
+    pub(crate) async fn deliveries(&self, durable: Durable) -> Result<u64, Failure> {
+        let spec = self.durables.spec(durable);
+        let mut consumer: jetstream::consumer::Consumer<pull::Config> = self
+            .jetstream
+            .get_consumer_from_stream(&spec.durable, &spec.stream)
+            .await?;
+        Ok(consumer.info().await?.delivered.consumer_sequence)
+    }
+
+    /// Wait until `durable` has delivered `count` messages.
+    pub(crate) async fn delivered(&self, durable: Durable, count: u64) -> Result<(), Failure> {
+        let waited = tokio::time::timeout(PATIENCE, async {
+            while self.deliveries(durable).await? < count {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            Ok::<(), Failure>(())
+        })
+        .await;
+        waited.map_err(|_| format!("{durable:?} did not deliver {count} messages"))?
     }
 
     pub(crate) async fn cleanup(self) -> Result<(), Failure> {
@@ -248,8 +279,8 @@ impl ratatoskr_sites::worker::SiteBuilds for Counted {
 /// The consumers and the build worker of a service under test.
 pub(crate) struct Running {
     pub(crate) shared: ratatoskr_sites::triggers::Shared,
-    stop: tokio_util::sync::CancellationToken,
-    tasks: Vec<tokio::task::JoinHandle<()>>,
+    pub(crate) readiness: Readiness,
+    tasks: Supervisor,
     builds: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     gate: std::sync::Arc<tokio::sync::Semaphore>,
 }
@@ -276,11 +307,20 @@ impl Running {
         .map_err(|_| format!("{count} builds did not start; {} did", self.builds()).into())
     }
 
-    pub(crate) async fn stop(self) {
-        self.stop.cancel();
-        for task in self.tasks {
-            let _ = task.await;
-        }
+    /// Wait until the readiness of the bus tasks is `ready`.
+    pub(crate) async fn becomes(&self, ready: bool) -> Result<(), Failure> {
+        tokio::time::timeout(PATIENCE, async {
+            while self.readiness.is_ready() != ready {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .map_err(|_| format!("the tasks stay at {:?}", self.readiness.components()).into())
+    }
+
+    /// Stop as the service does: each task finishes its unit of work.
+    pub(crate) async fn stop(self) -> Result<(), Failure> {
+        Ok(self.tasks.drain(PATIENCE).await?)
     }
 }
 
@@ -300,21 +340,17 @@ impl super::Fixture {
             builds: std::sync::Arc::clone(&builds),
             gate: std::sync::Arc::clone(&gate),
         };
-        let stop = tokio_util::sync::CancellationToken::new();
-        let tasks = ratatoskr_sites::triggers::start(
-            &shared,
-            self.index.clone(),
-            counted,
-            &ratatoskr_sites::triggers::Consumers {
-                target: &TestBus::target(),
-                specs: &bus.durables,
-                durables: &ALL,
-            },
-            &stop,
+        let readiness = Readiness::new();
+        let mut tasks = Supervisor::new(
+            readiness.clone(),
+            tokio_util::sync::CancellationToken::new(),
         );
+        let client = ratatoskr_sites::bus::connect(&nats_url(), &BusConfig::default()).await?;
+        ratatoskr_sites::triggers::start(&mut tasks, &shared, self.index.clone(), counted)
+            .consume(&mut tasks, &client, &bus.durables)?;
         Ok(Running {
             shared,
-            stop,
+            readiness,
             tasks,
             builds,
             gate,

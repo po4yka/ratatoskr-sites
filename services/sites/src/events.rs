@@ -14,15 +14,6 @@ use uuid::Uuid;
 /// The producer name on every envelope of this service.
 pub const PRODUCER: &str = "ratatoskr-sites";
 
-/// The subject of an operation report.
-pub const OPERATION_REPORTED: &str = "evt.platform.operation.reported.v1";
-
-/// The subject of the release event.
-pub const RELEASE_PUBLISHED: &str = "evt.sites.release.published.v1";
-
-/// The subject of the draft change event (SITE-027).
-pub const DRAFT_CHANGED: &str = "evt.sites.draft.changed.v1";
-
 /// The result kind of a build in its operation report.
 const RELEASE_RESULT: &str = "sites.release";
 

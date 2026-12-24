@@ -1,41 +1,19 @@
-//! The consumers of the four durables that Edge provisions for the sites service (workspace spec
+//! The four durables that Edge provisions for the sites service (workspace spec
 //! `fleet-bus-topology`).
 //!
-//! Edge creates the streams and the durables; this service never creates either. Each consumer
-//! looks its durable up by name and compares its filter, its acknowledgement policy and its ack
-//! wait with [`DurableSpec`]. A durable that is missing or differs is logged, and the consumer
-//! tries again after [`RETRY_INTERVAL`]. The connection uses the inbox prefix `_INBOX_sites`, the
-//! only one that the `SITES` identity may subscribe to.
-//!
-//! A message is acknowledged after the [`Inbound`] handler committed its effect, so a stop between
-//! the two delivers it again, and the inbox or the key of the effect makes the repeat a repeat.
+//! Edge creates the streams and the durables; this service never creates either. The consumer of
+//! `ratatoskr-service-runtime` looks each durable up by name and compares it with [`DurableSpec`].
+//! The workspace check `bus_durables.rs` reads the ack waits from [`Durables::production`].
 
-use std::future::Future;
-use std::sync::Arc;
 use std::time::Duration;
 
-use async_nats::jetstream::consumer::{AckPolicy, Consumer, pull};
-use async_nats::jetstream::{self, AckKind, Context};
-use futures_util::StreamExt as _;
-use tokio::task::JoinHandle;
-use tokio_util::sync::CancellationToken;
-
-use crate::config::BusConfig;
+use ratatoskr_service_runtime::{Backoff, ConsumerSpec};
 
 /// The command stream that Edge owns.
 pub const COMMAND_STREAM: &str = "ratatoskr_commands";
 
 /// The event stream that Edge owns.
 pub const EVENT_STREAM: &str = "ratatoskr_events";
-
-/// How long one request to the server may take.
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
-
-/// How long a consumer waits before it starts again after a failure.
-const RETRY_INTERVAL: Duration = Duration::from_secs(30);
-
-/// How many messages one pull asks for: a bound on the messages that wait in memory.
-const BATCH: usize = 16;
 
 /// How long the server waits before it delivers again a message whose effect failed.
 const REDELIVERY_DELAY: Duration = Duration::from_secs(5);
@@ -74,6 +52,13 @@ impl DurableSpec {
             filter: filter.to_owned(),
             ack_wait: Duration::from_secs(ack_wait_seconds),
         }
+    }
+
+    /// The specification that the consumer compares the durable with. Edge sets no delivery limit.
+    #[must_use]
+    pub fn consumer(&self) -> ConsumerSpec {
+        ConsumerSpec::new(&self.stream, &self.durable, [&self.filter], self.ack_wait)
+            .redelivery(Backoff::fixed(REDELIVERY_DELAY))
     }
 }
 
@@ -131,147 +116,6 @@ impl Durables {
             Durable::NoteChanges => &self.note_changes,
             Durable::VaultDisconnections => &self.vault_disconnections,
             Durable::Approvals => &self.approvals,
-        }
-    }
-}
-
-/// What the consumer does with a message after its handler.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Disposition {
-    /// The effect is committed: acknowledge.
-    Done,
-    /// The effect failed: deliver the message again after [`REDELIVERY_DELAY`].
-    Retry,
-    /// The message is not a valid envelope of its durable: never deliver it again.
-    Reject,
-}
-
-/// The handler of the messages of the durables.
-pub trait Inbound: Send + Sync + 'static {
-    /// Apply the message `payload` of `durable`.
-    fn handle(&self, durable: Durable, payload: &[u8]) -> impl Future<Output = Disposition> + Send;
-}
-
-/// The bus that the consumers connect to.
-#[derive(Debug, Clone)]
-pub struct BusTarget {
-    /// The server.
-    pub url: String,
-    /// The identity.
-    pub bus: BusConfig,
-}
-
-/// Start one consumer for each of `durables`, which hands each message to `handler` until `stop`.
-pub fn spawn<H: Inbound>(
-    target: &BusTarget,
-    specs: &Durables,
-    durables: &[Durable],
-    handler: &Arc<H>,
-    stop: &CancellationToken,
-) -> Vec<JoinHandle<()>> {
-    durables
-        .iter()
-        .map(|&durable| {
-            let target = target.clone();
-            let spec = specs.spec(durable).clone();
-            let handler = Arc::clone(handler);
-            let stop = stop.clone();
-            tokio::spawn(async move { run(target, durable, spec, handler, stop).await })
-        })
-        .collect()
-}
-
-async fn run<H: Inbound>(
-    target: BusTarget,
-    durable: Durable,
-    spec: DurableSpec,
-    handler: Arc<H>,
-    stop: CancellationToken,
-) {
-    loop {
-        match consume(&target, durable, &spec, handler.as_ref(), &stop).await {
-            Ok(()) => return,
-            Err(error) => {
-                tracing::warn!(%error, durable = %spec.durable, "a consumer stopped; it starts again");
-            }
-        }
-        tokio::select! {
-            biased;
-            () = stop.cancelled() => return,
-            () = tokio::time::sleep(RETRY_INTERVAL) => {}
-        }
-    }
-}
-
-/// The durable is missing, cannot be reached, or differs from what Edge provisions.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}; start ratatoskr-edge first so that it provisions the durable")]
-pub struct DurableError(String);
-
-/// Look `spec` up and compare it with what Edge provisions.
-async fn lookup(
-    context: &Context,
-    spec: &DurableSpec,
-) -> Result<Consumer<pull::Config>, DurableError> {
-    let consumer = context
-        .get_consumer_from_stream::<pull::Config, _, _>(&spec.durable, &spec.stream)
-        .await
-        .map_err(|error| DurableError(format!("the durable cannot be read: {error}")))?;
-    let config = &consumer.cached_info().config;
-    let matches = config.durable_name.as_deref() == Some(spec.durable.as_str())
-        && config.filter_subject == spec.filter
-        && config.ack_policy == AckPolicy::Explicit
-        && config.ack_wait == spec.ack_wait;
-    if matches {
-        Ok(consumer)
-    } else {
-        Err(DurableError(
-            "the durable differs from its specification".to_owned(),
-        ))
-    }
-}
-
-/// Consume `spec` until `stop` (`Ok`) or until the bus or the durable fails.
-async fn consume<H: Inbound>(
-    target: &BusTarget,
-    durable: Durable,
-    spec: &DurableSpec,
-    handler: &H,
-    stop: &CancellationToken,
-) -> Result<(), DurableError> {
-    let client = crate::outbox::connect(&target.url, &target.bus)
-        .await
-        .map_err(|error| DurableError(error.to_string()))?;
-    let context = jetstream::ContextBuilder::new()
-        .timeout(REQUEST_TIMEOUT)
-        .build(client);
-    let consumer = lookup(&context, spec).await?;
-    let mut messages = consumer
-        .stream()
-        .max_messages_per_batch(BATCH)
-        .messages()
-        .await
-        .map_err(|error| DurableError(format!("the durable cannot be pulled: {error}")))?;
-    loop {
-        tokio::select! {
-            biased;
-            () = stop.cancelled() => return Ok(()),
-            message = messages.next() => match message {
-                Some(Ok(message)) => {
-                    let kind = match handler.handle(durable, &message.payload).await {
-                        Disposition::Done => AckKind::Ack,
-                        Disposition::Retry => AckKind::Nak(Some(REDELIVERY_DELAY)),
-                        Disposition::Reject => AckKind::Term,
-                    };
-                    if let Err(error) = message.ack_with(kind).await {
-                        tracing::warn!(%error, durable = %spec.durable, "a message could not be acknowledged");
-                    }
-                }
-                Some(Err(error)) => {
-                    return Err(DurableError(format!("the durable stopped delivering: {error}")));
-                }
-                None => return Err(DurableError("the durable stopped delivering".to_owned())),
-            },
         }
     }
 }

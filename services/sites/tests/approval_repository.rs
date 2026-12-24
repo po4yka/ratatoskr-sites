@@ -33,7 +33,7 @@ async fn approval_retains_repository_name_and_immutable_id() -> Result<(), Failu
     let stored: Option<serde_json::Value> = sqlx::query_scalar(
         "select to_jsonb(a)->'github_repository' from sites.approval_projection a where site_id = $1",
     ).bind(SITE).fetch_one(fixture.database.pool()).await?;
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await?;
     assert_eq!(

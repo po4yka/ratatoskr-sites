@@ -98,7 +98,7 @@ async fn unrelated_change_starts_no_build() -> Outcome {
         "a change of an unselected file starts no build"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -123,7 +123,7 @@ async fn changes_during_a_build_coalesce_into_one() -> Outcome {
         "the five changes during the second build make exactly one more build"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -150,7 +150,7 @@ async fn manual_publication_ignores_file_changes() -> Outcome {
     command(&fixture, &bus).await?;
     assert_eq!(running.builds(), 2, "the next command builds");
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -179,7 +179,7 @@ async fn first_release_needs_an_explicit_request() -> Outcome {
         "the first release exists"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -200,7 +200,7 @@ async fn transient_failure_is_retried() -> Outcome {
     );
     assert_eq!(fixture.release_count().await?, 1, "the release exists");
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -224,7 +224,40 @@ async fn redelivered_command_builds_once() -> Outcome {
     idle(&fixture).await?;
     assert_eq!(running.builds(), 1, "a command is applied once");
 
-    running.stop().await;
+    running.stop().await?;
+    bus.cleanup().await?;
+    fixture.cleanup().await
+}
+
+/// The report of a command that names no site commits together with the inbox row of the command.
+/// A failure of the report therefore leaves the command for its redelivery, which writes it.
+#[tokio::test]
+async fn a_command_for_an_unknown_site_is_reported_after_a_failure() -> Outcome {
+    let fixture = Fixture::new().await?;
+    let bus = TestBus::new().await?;
+    let operation = Uuid::now_v7();
+    // The outbox cannot take the report.
+    sqlx::query("alter table sites.outbox rename to outbox_gone")
+        .execute(fixture.database.pool())
+        .await?;
+    let running = fixture.start(&bus, usize::MAX >> 4).await?;
+    bus.publish(
+        "cmd.sites.release.build_requested.v1",
+        build_command("site-unknown", fixture.owner, operation)?,
+    )
+    .await?;
+    bus.delivered(Durable::ReleaseBuilds, 2).await?;
+    sqlx::query("alter table sites.outbox_gone rename to outbox")
+        .execute(fixture.database.pool())
+        .await?;
+    bus.settled(Durable::ReleaseBuilds).await?;
+
+    let report = support::bus::report_of(&fixture, operation)
+        .await?
+        .ok_or("the redelivered command wrote no report")?;
+    assert_eq!(report.get("status"), Some(&serde_json::json!("failed")));
+
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -270,7 +303,7 @@ async fn each_request_counts_its_own_attempts() -> Outcome {
         "the new command is tried again, not failed with the attempts of another request: {report}"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -331,7 +364,55 @@ async fn automatic_change_keeps_manual_text() -> Outcome {
         "the release holds the released text of the manual note: {text}"
     );
 
-    running.stop().await;
+    running.stop().await?;
+    bus.cleanup().await?;
+    fixture.cleanup().await
+}
+
+/// A message that no redelivery can help ends at its first delivery, on every durable: without an
+/// identity, with an identity and no envelope, and with the envelope of another subject.
+#[tokio::test]
+async fn an_invalid_message_is_not_delivered_again() -> Outcome {
+    let fixture = Fixture::new().await?;
+    let bus = TestBus::new().await?;
+    let running = fixture.start(&bus, usize::MAX >> 4).await?;
+    let foreign = build_command(SITE, fixture.owner, Uuid::now_v7())?;
+    let identity = |name: &str| format!("{{\"{name}\":\"{}\"}}", Uuid::now_v7()).into_bytes();
+    for (durable, subject) in [
+        (
+            Durable::ReleaseBuilds,
+            "cmd.sites.release.build_requested.v1",
+        ),
+        (Durable::NoteChanges, "evt.notes.file.changed.v1"),
+        (
+            Durable::VaultDisconnections,
+            "evt.notes.vault.disconnected.v1",
+        ),
+        (Durable::Approvals, "evt.platform.site_approval.changed.v1"),
+    ] {
+        let other = if durable == Durable::ReleaseBuilds {
+            support::bus::disconnection(fixture.index.connection(), fixture.owner)?
+        } else {
+            foreign.clone()
+        };
+        let messages = [b"not json".to_vec(), identity("event_id"), other];
+        for message in messages {
+            bus.publish(subject, message).await?;
+        }
+        bus.delivered(durable, 3).await?;
+        bus.settled(durable).await?;
+        assert_eq!(
+            bus.deliveries(durable).await?,
+            3,
+            "{subject}: each message is delivered once"
+        );
+    }
+    let requests: i64 = sqlx::query_scalar("select count(*) from sites.build_requests")
+        .fetch_one(fixture.database.pool())
+        .await?;
+    assert_eq!(requests, 0, "no invalid message has an effect");
+
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }

@@ -9,6 +9,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::get;
 use metrics_exporter_prometheus::PrometheusHandle;
+use ratatoskr_service_runtime::{ComponentState, Readiness};
 use ratatoskr_sites_persistence::Database;
 
 /// The facts that readiness is computed from.
@@ -19,6 +20,7 @@ pub struct RuntimeState {
     verifier_ready: AtomicBool,
     stopping: AtomicBool,
     deploys: Option<ratatoskr_sites_deploys::DeployStore>,
+    bus: Option<Readiness>,
 }
 
 impl RuntimeState {
@@ -31,6 +33,7 @@ impl RuntimeState {
             verifier_ready: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
             deploys: None,
+            bus: None,
         }
     }
 
@@ -38,6 +41,14 @@ impl RuntimeState {
     #[must_use]
     pub fn with_deploy_metrics(mut self, deploys: ratatoskr_sites_deploys::DeployStore) -> Self {
         self.deploys = Some(deploys);
+        self
+    }
+
+    /// Require every component of `bus`: the connection, the relay, the consumers and the build
+    /// worker. A service without a bus has none.
+    #[must_use]
+    pub fn with_bus(mut self, bus: Readiness) -> Self {
+        self.bus = Some(bus);
         self
     }
 
@@ -77,19 +88,31 @@ async fn live() -> StatusCode {
     StatusCode::OK
 }
 
-/// 200 only after startup completed, before the stop signal, and while the database answers.
-async fn ready(State(state): State<AdminState>) -> StatusCode {
+/// 200 only after startup completed, before the stop signal, while every bus component is ready and
+/// while the database answers. The body of a 503 names each bus component that is down, with its
+/// fixed reason, one on each line.
+async fn ready(State(state): State<AdminState>) -> (StatusCode, String) {
     let runtime = &state.runtime;
-    if !runtime.started.load(Ordering::SeqCst)
-        || !runtime.verifier_ready.load(Ordering::SeqCst)
-        || runtime.stopping.load(Ordering::SeqCst)
+    let bus_ready = runtime.bus.as_ref().is_none_or(Readiness::is_ready);
+    if runtime.started.load(Ordering::SeqCst)
+        && runtime.verifier_ready.load(Ordering::SeqCst)
+        && !runtime.stopping.load(Ordering::SeqCst)
+        && bus_ready
+        && runtime.database.ping().await.is_ok()
     {
-        return StatusCode::SERVICE_UNAVAILABLE;
+        return (StatusCode::OK, String::new());
     }
-    match runtime.database.ping().await {
-        Ok(()) => StatusCode::OK,
-        Err(_) => StatusCode::SERVICE_UNAVAILABLE,
+    let components = runtime.bus.as_ref().map(Readiness::components);
+    let mut down = String::new();
+    for (name, state) in components.unwrap_or_default() {
+        if let ComponentState::Down(reason) = state {
+            down.push_str(&name);
+            down.push_str(": ");
+            down.push_str(reason);
+            down.push('\n');
+        }
     }
+    (StatusCode::SERVICE_UNAVAILABLE, down)
 }
 
 async fn render_metrics(State(state): State<AdminState>) -> impl IntoResponse {

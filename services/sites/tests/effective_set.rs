@@ -60,7 +60,7 @@ async fn added_capability_waits_for_approval() -> Outcome {
         "the approval of the new digest adds the capability"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -86,7 +86,7 @@ async fn removed_capability_stops_without_approval() -> Outcome {
         "the rest stays"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -135,7 +135,7 @@ async fn new_hostname_and_publication_wait_for_approval() -> Outcome {
     let effective = effective_set(&fixture.database.database, SITE).await?;
     assert_eq!(effective.hostname.as_deref(), Some("s.example.test"));
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -163,7 +163,7 @@ async fn unrequested_public_capability_is_not_found() -> Outcome {
         );
     }
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }

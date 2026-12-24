@@ -4,21 +4,14 @@
 
 mod support;
 
+use ratatoskr_sites::bus;
 use ratatoskr_sites::config::BusConfig;
-use ratatoskr_sites::outbox::OutboxRelay;
+use support::bus::nats_url;
 use support::{Failure, Fixture, request};
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 type Outcome = Result<(), Failure>;
-
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the variable names where a test may reach JetStream; it is not part of the sites \
-              configuration"
-)]
-fn nats_url() -> String {
-    std::env::var("SITES_TEST_NATS_URL").unwrap_or_else(|_| "nats://127.0.0.1:4222".to_owned())
-}
 
 #[tokio::test]
 async fn relay_publishes_each_row_once() -> Outcome {
@@ -41,19 +34,17 @@ async fn relay_publishes_each_row_once() -> Outcome {
             ..Default::default()
         })
         .await?;
-    let relay = OutboxRelay::new(
-        fixture.database.database.clone(),
-        nats_url(),
-        BusConfig::default(),
-    );
+    let client = bus::connect(&nats_url(), &BusConfig::default()).await?;
+    let relay = bus::relay(&fixture.database.database, client)?;
+    let running = CancellationToken::new();
 
-    let first = relay.publish_pending().await;
-    let second = relay.publish_pending().await;
+    let first = relay.pass(&running).await;
+    let second = relay.pass(&running).await;
     // A stop between the PubAck and the mark publishes a row again; JetStream drops the copy.
     sqlx::query("update sites.outbox set published_at = null")
         .execute(fixture.database.pool())
         .await?;
-    let again = relay.publish_pending().await;
+    let again = relay.pass(&running).await;
     let messages = stream.info().await?.state.messages;
     let unpublished: i64 =
         sqlx::query_scalar("select count(*) from sites.outbox where published_at is null")
@@ -61,9 +52,18 @@ async fn relay_publishes_each_row_once() -> Outcome {
             .await?;
     jetstream.delete_stream(&name).await?;
 
-    assert_eq!(first?, 2, "the report and the release event are published");
-    assert_eq!(second?, 0, "a published row is not published again");
-    assert_eq!(again?, 2, "rows that lost their mark are sent again");
+    assert_eq!(
+        first?.published, 2,
+        "the report and the release event are published"
+    );
+    assert_eq!(
+        second?.published, 0,
+        "a published row is not published again"
+    );
+    assert_eq!(
+        again?.published, 2,
+        "rows that lost their mark are sent again"
+    );
     assert_eq!(messages, 2, "JetStream keeps one copy of each event");
     assert_eq!(unpublished, 0, "every row is marked published");
     fixture.cleanup().await
@@ -90,33 +90,23 @@ async fn outbox_relay_publishes_draft_changed() -> Outcome {
 
     // The control first: the release event, which the stanza has always allowed.
     fixture.builder().build(&request(None)).await?;
-    let event_id = Uuid::now_v7();
     let draft = ratatoskr_sites::events::draft_changed(
-        event_id,
+        Uuid::now_v7(),
         fixture.owner,
         support::SITE,
         "src_7Hq2kV9xR4mT1wZp",
         &"a".repeat(64),
         None,
     )?;
-    sqlx::query(
-        "insert into sites.outbox (event_id, subject, payload, created_at) \
-         values ($1, 'evt.sites.draft.changed.v1', $2, now())",
-    )
-    .bind(event_id)
-    .bind(serde_json::to_value(&draft)?)
-    .execute(fixture.database.pool())
-    .await?;
+    bus::enqueue(&mut *fixture.database.pool().acquire().await?, &draft).await?;
 
-    let relay = OutboxRelay::new(
-        fixture.database.database.clone(),
-        broker.url.clone(),
-        BusConfig {
-            url: Some(broker.url.clone()),
-            nkey_seed_path: Some(broker.sites_seed()),
-        },
-    );
-    let _ = relay.publish_pending().await;
+    let identity = BusConfig {
+        url: Some(broker.url.clone()),
+        nkey_seed_path: Some(broker.sites_seed()),
+    };
+    let client = bus::connect(&broker.url, &identity).await?;
+    let relay = bus::relay(&fixture.database.database, client)?;
+    relay.pass(&CancellationToken::new()).await?;
     let published: Vec<(String, bool)> = sqlx::query_as(
         "select subject, published_at is not null from sites.outbox order by position",
     )
@@ -129,6 +119,65 @@ async fn outbox_relay_publishes_draft_changed() -> Outcome {
     assert!(
         published.contains(&("evt.sites.draft.changed.v1".to_owned(), true)),
         "the draft change event is acknowledged and marked published: {published:?}"
+    );
+    drop(broker);
+    fixture.cleanup().await
+}
+
+/// The workspace spec `fleet-bus-topology` wants the outbox of this service in strict order: a
+/// message that fails holds the later ones back, and they follow it in their order.
+#[tokio::test]
+async fn a_failed_message_holds_back_the_later_ones() -> Outcome {
+    let fixture = Fixture::new().await?;
+    let broker = support::identity_broker::IdentityBroker::start().await?;
+    let jetstream = async_nats::jetstream::new(broker.admin().await?);
+    // No stream takes the release event yet, which the build queues before its report.
+    let mut config = async_nats::jetstream::stream::Config {
+        name: "ratatoskr_events".to_owned(),
+        subjects: vec!["evt.platform.operation.reported.v1".to_owned()],
+        ..Default::default()
+    };
+    jetstream.create_stream(config.clone()).await?;
+    fixture
+        .builder()
+        .build(&request(Some(Uuid::now_v7())))
+        .await?;
+    let client = bus::connect(
+        &broker.url,
+        &BusConfig {
+            url: None,
+            nkey_seed_path: Some(broker.sites_seed()),
+        },
+    )
+    .await?;
+    let relay = bus::relay(&fixture.database.database, client)?;
+
+    let blocked = relay.pass(&CancellationToken::new()).await?;
+    assert_eq!(
+        (blocked.published, blocked.failed),
+        (0, 1),
+        "the report waits behind the release event"
+    );
+
+    config
+        .subjects
+        .push("evt.sites.release.published.v1".to_owned());
+    jetstream.update_stream(config).await?;
+    sqlx::query("update sites.outbox set next_attempt_at = enqueued_at")
+        .execute(fixture.database.pool())
+        .await?;
+    let released = relay.pass(&CancellationToken::new()).await?;
+    assert_eq!((released.published, released.failed), (2, 0));
+    let order: Vec<String> =
+        sqlx::query_scalar("select subject from sites.outbox order by stream_sequence")
+            .fetch_all(fixture.database.pool())
+            .await?;
+    assert_eq!(
+        order,
+        [
+            "evt.sites.release.published.v1",
+            "evt.platform.operation.reported.v1"
+        ]
     );
     drop(broker);
     fixture.cleanup().await

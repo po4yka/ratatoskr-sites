@@ -97,7 +97,7 @@ async fn removed_publication_is_built_out_of_the_kept_pages() -> Outcome {
         "the kept page holds no slug or title of the removed publication: {text}"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -218,7 +218,7 @@ async fn removal_build_keeps_the_released_text() -> Outcome {
         "the removal release holds the released text of the changed note: {text}"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -293,7 +293,7 @@ async fn removal_during_a_build_is_not_lost() -> Outcome {
         "the current release has no trace of pub-t: {document}"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -408,7 +408,7 @@ async fn flagged_notes_stay_published_after_builds_from_the_release() -> Outcome
         "a build that reads the manual publication from the release keeps both: {slugs:?}"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }

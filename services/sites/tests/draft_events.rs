@@ -114,7 +114,7 @@ async fn file_change_in_publication_emits_draft_changed() -> Outcome {
         "no path and no content: {text}"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -139,7 +139,7 @@ async fn file_change_outside_publications_emits_nothing() -> Outcome {
         "no draft change for a note that no publication selects"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }

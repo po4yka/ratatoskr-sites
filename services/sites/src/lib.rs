@@ -8,18 +8,18 @@
 //! | Code | Meaning |
 //! |---|---|
 //! | `0` | Clean start and clean shutdown |
-//! | `1` | Runtime startup failure: telemetry, the database, the schema, or a listener |
+//! | `1` | Runtime startup failure: telemetry, the database, the schema, or a listener. Also a bus task that did not end within the grace window of the stop |
 //! | `78` | `EX_CONFIG`: the configuration is unreadable or invalid; nothing was bound |
 
 pub mod admin;
 pub mod api;
+pub mod bus;
 pub mod config;
 pub mod consumer;
 pub mod effective;
 pub mod events;
 pub mod notes_blobs;
 pub mod notes_index;
-pub mod outbox;
 mod provenance;
 pub mod release_build;
 pub mod release_read;
@@ -35,6 +35,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use metrics_exporter_prometheus::{PrometheusBuilder, PrometheusHandle};
+use ratatoskr_service_runtime::{Readiness, Supervisor};
 use ratatoskr_sites_deploys::{DeployStore, Limits};
 use ratatoskr_sites_persistence::Database;
 use tokio::net::TcpListener;
@@ -45,7 +46,7 @@ use tracing_subscriber::util::SubscriberInitExt as _;
 use crate::admin::{RuntimeState, admin_router};
 use crate::api::ApiState;
 use crate::config::{LogFormat, SitesConfig, TelemetryConfig};
-use crate::consumer::{BusTarget, Durable, Durables};
+use crate::consumer::Durables;
 use crate::notes_blobs::NotesBlobReader;
 use crate::notes_index::HttpNotesIndex;
 
@@ -55,12 +56,11 @@ const NOTES_INDEX_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(
 /// The largest answer of the notes index of a connection: 32 MiB, the index of a vault of tens of
 /// thousands of notes.
 const NOTES_INDEX_MAX_BYTES: usize = 32 * 1024 * 1024;
-use crate::outbox::OutboxRelay;
 use crate::release_build::ReleaseBuilder;
 use crate::scope::NotesAccess;
 use crate::servable::Servable;
 use crate::sites_blobs::SitesBlobs;
-use crate::triggers::{Consumers, Shared};
+use crate::triggers::Shared;
 
 /// The whole process lifecycle.
 ///
@@ -68,10 +68,10 @@ use crate::triggers::{Consumers, Shared};
 /// 2. Initialise logging and the metrics recorder; on failure exit 1.
 /// 3. Connect the database and apply the schema; on failure exit 1.
 /// 4. Bind the operator and the domain listeners; on failure exit 1.
-/// 5. Start the outbox relay, the consumers of the durables and the build worker when
-///    `RATATOSKR__BUS__URL` is set.
+/// 5. When `RATATOSKR__BUS__URL` is set, start the build worker, connect the bus, and then start the
+///    outbox relay and the consumers of the durables. The service serves while the bus is down.
 /// 6. Serve until SIGTERM or SIGINT, then let in-flight requests finish within the grace window,
-///    and stop the relay.
+///    and after them let each bus task finish its unit of work within one more grace window.
 pub async fn run() -> ExitCode {
     let config = match config::load() {
         Ok(config) => config,
@@ -173,8 +173,16 @@ async fn serve(config: &SitesConfig, metrics: PrometheusHandle) -> Result<(), St
         (deploys, config.deploys.max_bundle_bytes),
     )
     .map_err(|error| format!("the domain state could not be read: {error}"))?;
-    let runtime =
-        Arc::new(RuntimeState::new(database.clone()).with_deploy_metrics(deploy_jobs.clone()));
+    let readiness = Readiness::new();
+    let mut tasks = Supervisor::new(
+        readiness.clone(),
+        tokio_util::sync::CancellationToken::new(),
+    );
+    let mut runtime = RuntimeState::new(database.clone()).with_deploy_metrics(deploy_jobs.clone());
+    if config.bus.url.is_some() {
+        runtime = runtime.with_bus(readiness.clone());
+    }
+    let runtime = Arc::new(runtime);
     if verifier_ready {
         runtime.mark_verifier_ready();
     }
@@ -189,20 +197,6 @@ async fn serve(config: &SitesConfig, metrics: PrometheusHandle) -> Result<(), St
     );
     let api_task = spawn_server(api, api::router(api_state), stop_receiver);
 
-    // The relay publishes what the outbox holds, also the events of an earlier process. The
-    // consumers of the durables and the build worker run only with a bus too.
-    let bus_stop = tokio_util::sync::CancellationToken::new();
-    let mut bus_tasks = Vec::new();
-    if let Some(url) = &config.bus.url {
-        let relay = OutboxRelay::new(database.clone(), url.clone(), config.bus.clone());
-        bus_tasks.push(tokio::spawn(relay.run(bus_stop.clone())));
-        bus_tasks.extend(start_pipeline(config, &shared, url, &bus_stop));
-    } else {
-        tracing::info!(
-            "RATATOSKR__BUS__URL is not set; the outbox is not relayed and no durable is read"
-        );
-    }
-
     runtime.mark_started();
     tracing::info!(
         admin = %config.admin.bind,
@@ -210,7 +204,7 @@ async fn serve(config: &SitesConfig, metrics: PrometheusHandle) -> Result<(), St
         "startup complete"
     );
 
-    shutdown_signal().await;
+    let served = work_until_stopped(config, &shared, &mut tasks, &readiness).await;
     runtime.mark_stopping();
     deploy_jobs.shutdown().await;
     tracing::info!("stop signal received; draining");
@@ -223,17 +217,13 @@ async fn serve(config: &SitesConfig, metrics: PrometheusHandle) -> Result<(), St
     })
     .await
     .is_ok();
-    bus_stop.cancel();
-    // A build that runs at the stop ends first; the grace window bounds the wait.
-    let _ = tokio::time::timeout(grace, async {
-        for task in bus_tasks {
-            let _ = task.await;
-        }
-    })
-    .await;
+    // A build or a message that is in process at the stop ends first; the grace window bounds the
+    // wait. What is aborted then runs again after the next start.
+    let finished = tasks.drain(grace).await;
     tracing::info!(graceful = drained, "the process stopped");
     database.close().await;
-    Ok(())
+    served?;
+    finished.map_err(|error| error.to_string())
 }
 
 /// Missing verification policy keeps serving independent of deployment readiness.
@@ -266,14 +256,23 @@ async fn deploy_store(config: &SitesConfig, database: Database) -> (DeployStore,
     }
 }
 
-/// The consumers of the four durables, and the build worker, which read the notes internal index
-/// route at `RATATOSKR__NOTES__BASE_URL`.
-fn start_pipeline(
+/// Run the bus tasks in `tasks` until the stop signal. The build worker starts at once. The outbox
+/// relay, which also publishes the events of an earlier process, and the consumers of the four
+/// durables start when the bus is connected for the first time.
+async fn work_until_stopped(
     config: &SitesConfig,
     shared: &Shared,
-    url: &str,
-    stop: &tokio_util::sync::CancellationToken,
-) -> Vec<tokio::task::JoinHandle<()>> {
+    tasks: &mut Supervisor,
+    readiness: &Readiness,
+) -> Result<(), String> {
+    let mut stop = std::pin::pin!(shutdown_signal());
+    let Some(url) = &config.bus.url else {
+        tracing::info!(
+            "RATATOSKR__BUS__URL is not set; the outbox is not relayed and no durable is read"
+        );
+        stop.await;
+        return Ok(());
+    };
     let index = notes_index(config);
     let builder = ReleaseBuilder::new(
         shared.database.clone(),
@@ -281,26 +280,20 @@ fn start_pipeline(
         NotesBlobReader::new(&config.blobs.notes_root),
         config.blobs.root.clone(),
     );
-    let target = BusTarget {
-        url: url.to_owned(),
-        bus: config.bus.clone(),
+    let connection = readiness.component("bus");
+    let triggers = triggers::start(tasks, shared, index, builder);
+    let client = tokio::select! {
+        biased;
+        () = &mut stop => return Ok(()),
+        client = bus::connect_when_up(url, &config.bus, &connection) => client,
     };
-    triggers::start(
-        shared,
-        index,
-        builder,
-        &Consumers {
-            target: &target,
-            specs: &Durables::production(),
-            durables: &[
-                Durable::ReleaseBuilds,
-                Durable::NoteChanges,
-                Durable::VaultDisconnections,
-                Durable::Approvals,
-            ],
-        },
-        stop,
-    )
+    let started = bus::relay(&shared.database, client.clone()).and_then(|relay| {
+        tasks.spawn_relay(relay);
+        triggers.consume(tasks, &client, &Durables::production())
+    });
+    started.map_err(|error| format!("the bus tasks could not start: {error}"))?;
+    stop.await;
+    Ok(())
 }
 
 /// The client of the notes internal index route at `RATATOSKR__NOTES__BASE_URL`.

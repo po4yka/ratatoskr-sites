@@ -178,7 +178,7 @@ async fn narrowed_publication_drops_its_pages_in_a_build_from_the_release() -> O
         "a note of a tag that is no longer included leaves the release: {slugs:?}"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -254,7 +254,7 @@ async fn deleted_publication_takes_its_attachment() -> Outcome {
     .await?;
     assert_eq!(rows, 0, "the sources of the removal release have no image");
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -357,7 +357,7 @@ async fn widened_publication_gains_no_attachment_from_the_release() -> Outcome {
         "the image stops with pub-a"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -400,7 +400,7 @@ async fn file_change_build_gives_a_manual_publication_no_attachment() -> Outcome
         "the image stops with pub-a"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -452,7 +452,7 @@ async fn non_ascii_tag_survives_a_build_from_the_release() -> Outcome {
         "the current configuration still selects flag/u: {slugs:?}"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
@@ -530,7 +530,7 @@ async fn unchanged_document_rewrites_its_publications() -> Outcome {
         "the page stops with pub-a"
     );
 
-    running.stop().await;
+    running.stop().await?;
     bus.cleanup().await?;
     fixture.cleanup().await
 }
