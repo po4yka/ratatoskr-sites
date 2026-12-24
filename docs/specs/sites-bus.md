@@ -18,7 +18,7 @@ Tests: `services/sites/tests/outbox_relay.rs`, `services/sites/tests/messaging_t
 
 ## Messages
 
-- The effect of a message and its inbox row commit together. The failed report of a build command for an unknown site is part of that effect.
+- The effect of a message and its inbox row commit together. The failed report of a build command for a site that is unknown or belongs to another user is part of that effect.
 - A message that fails is delivered again after 5 seconds, without a limit. A message that is no valid envelope of its subject is ended at its first delivery.
 - A note change reads the notes index before its transaction. While the index is unavailable, the message is delivered again.
 - After an approval change is stored, the service reads the servable site again and writes `site.json`. When that fails, the message is delivered again, and the redelivery repeats only this part.
