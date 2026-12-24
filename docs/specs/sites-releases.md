@@ -24,6 +24,20 @@ Tests: `crates/publications/tests/slug.rs`, `crates/release/tests/contract_marku
 
 Tests: `services/sites/tests/release_build.rs`, `services/sites/tests/release_id_golden.rs`.
 
+## Notifications of the owner
+
+The service raises `platform.notification.raised.v1` for the owner of the site. `docs/specs/telegram-notification-integration.md` of `ratatoskr-workspace` describes the delivery.
+
+- `site_published`: a build command made a new release. The text holds the address of the site, and `operation_ref` names the operation of the command, the first one when several commands share the build. It commits in the transaction of the release.
+- A release that no command asked for raises nothing. A command that makes the current release again raises nothing.
+- `operation_failed`, without `operation_ref`: the first build failure since the last successful build in which no command took part. The text holds the address and the class of the failure, and no detail, because a detail can name a file of the vault.
+- A transient failure counts only when no request of the build is tried again. A build without a publication in force, for example of a withdrawn site, does not count.
+- `sites.failing_rebuilds` holds the sites whose failure was raised, so a restart does not raise it again. Each successful build of the site, also one of a command, deletes the row.
+- A failed build command raises nothing here. Its operation report reaches Platform.
+- A fact and its notification commit together, with one `notification_id`. While the site has no approved hostname, the text holds the site id.
+
+Tests: `services/sites/tests/publication_notifications.rs`.
+
 ## Reading one release
 
 - The rows of a release, the pointer to the current release and the outbox row of `evt.sites.release.published.v1` commit in one transaction. A reader sees the previous release or the new one, never a mixture.

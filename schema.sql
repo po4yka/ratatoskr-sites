@@ -127,6 +127,13 @@ create table sites.failed_builds (
 
 create index failed_builds_by_site on sites.failed_builds (site_id, failed_at);
 
+-- The sites whose automatic builds fail since the last build that succeeded. The row is written with
+-- the one notification about it, and the next successful build deletes it.
+create table sites.failing_rebuilds (
+    site_id  text        primary key references sites.sites (site_id) on delete cascade,
+    since    timestamptz not null default clock_timestamp()
+);
+
 -- An immutable release, named by the SHA-256 of its canonical document (RFC 8785).
 create table sites.releases (
     release_id  text        primary key check (release_id ~ '^[0-9a-f]{64}$'),
@@ -256,7 +263,8 @@ create table sites.outbox (
     -- A CLOSED list: a subject that Sites does not publish cannot be inserted.
     constraint outbox_subject_is_known
         check (subject in ('evt.sites.release.published.v1', 'evt.sites.draft.changed.v1',
-                           'evt.platform.operation.reported.v1'))
+                           'evt.platform.operation.reported.v1',
+                           'evt.platform.notification.raised.v1'))
 );
 
 create index outbox_unpublished_idx on sites.outbox (position)

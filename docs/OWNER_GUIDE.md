@@ -108,6 +108,13 @@ The service makes one build of a site at a time. The changes that arrive while a
 one more build after it, not one build for each change. A build whose content did not change makes
 no new release. A change of an attachment that a release publishes also requests a build.
 
+### What Telegram tells you
+
+You get a message when a release that you requested is live, and when a build that you requested
+fails. A release after a note change sends no message. When the builds after note changes begin to
+fail, you get one message, and the next one only after a build succeeded in between. It names the
+class of the failure and no note; request a build to see the details.
+
 ### A disconnected vault
 
 When you disconnect a vault, every publication over it becomes `suspended`. A build of a site that

@@ -5,8 +5,7 @@ use std::time::Duration;
 
 use ratatoskr_event_envelope::EventEnvelope;
 use ratatoskr_service_runtime::{
-    Backoff, Component, Inbox, NatsPublisher, Outbox, OutboxMessage, Relay, RelayOrder,
-    RelaySettings, SchemaName,
+    Inbox, NatsPublisher, Outbox, OutboxMessage, Relay, RelaySettings, SchemaName,
 };
 use ratatoskr_sites_persistence::Database;
 use sqlx::PgConnection;
@@ -18,13 +17,6 @@ const SCHEMA: &str = "sites";
 
 /// How long one connect may take.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
-
-/// The wait between two attempts to open the first connection.
-const RECONNECT: Backoff = Backoff::new(Duration::from_secs(1), Duration::from_secs(30));
-
-/// The wait before the relay publishes a failed message again. The workspace spec
-/// `fleet-bus-topology` allows at most 30 seconds.
-const PUBLISH_RETRY: Backoff = Backoff::new(Duration::from_secs(2), Duration::from_secs(30));
 
 /// The connection cannot be opened. The message holds no part of the seed.
 #[derive(Debug, thiserror::Error)]
@@ -61,31 +53,6 @@ pub async fn connect(url: &str, bus: &BusConfig) -> Result<async_nats::Client, C
         .await?)
 }
 
-/// Try [`connect`] until it succeeds, and report the state to `component`. Each attempt reads the
-/// seed again. Later the client connects again by itself, with the seed of this connection.
-pub async fn connect_when_up(
-    url: &str,
-    bus: &BusConfig,
-    component: &Component,
-) -> async_nats::Client {
-    let mut failures = 0_u32;
-    loop {
-        match connect(url, bus).await {
-            Ok(client) => {
-                component.ready();
-                return client;
-            }
-            Err(error) => {
-                component.down("disconnected");
-                failures = failures.saturating_add(1);
-                let delay = RECONNECT.delay(failures);
-                tracing::warn!(%error, ?delay, "the bus is not connected; it is tried again");
-                tokio::time::sleep(delay).await;
-            }
-        }
-    }
-}
-
 /// The relay of the outbox of `database` over `client`. It publishes in strict order (workspace
 /// spec `fleet-bus-topology`): a failed message holds the later ones back.
 ///
@@ -100,11 +67,7 @@ pub fn relay(
         database.pool().clone(),
         Outbox::new(schema()?),
         NatsPublisher::new(client),
-        RelaySettings {
-            order: RelayOrder::Strict,
-            retry: PUBLISH_RETRY,
-            ..RelaySettings::default()
-        },
+        RelaySettings::strict(),
     ))
 }
 

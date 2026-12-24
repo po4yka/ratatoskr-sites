@@ -82,6 +82,7 @@ The bus subjects, under the `SITES` identity of `deploy/nats/identity.conf`:
 | `evt.sites.release.published.v1` | published | A release of a site became current |
 | `evt.sites.draft.changed.v1` | published | A note that a publication of a site selects changed in the vault; Edge sends it to the owner sessions as `draft.changed` |
 | `evt.platform.operation.reported.v1` | published | The report of a `sites.release.build` operation |
+| `evt.platform.notification.raised.v1` | published | A release that a command asked for, or automatic builds that began to fail; Telegram delivers it to the owner |
 
 ## The sites gateway
 

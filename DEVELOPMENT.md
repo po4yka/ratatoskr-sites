@@ -40,8 +40,8 @@ runs it as a child process with the same configuration.
 The consumer tests (`build_triggers.rs` and the tests after it) make their own command and event
 streams, with subjects under a prefix of their own, and the four durables on them as Edge makes
 them, so they share no subject with another test. The relay test makes a stream with a new name
-for the subjects `evt.sites.release.published.v1` and
-`evt.platform.operation.reported.v1`, and deletes it at the end. Do not point it at a server that
+for the subjects `evt.sites.release.published.v1`,
+`evt.platform.operation.reported.v1` and `evt.platform.notification.raised.v1`, and deletes it at the end. Do not point it at a server that
 holds the stream `ratatoskr_events`, which takes the same subjects.
 
 ### Rust — also the CI gate

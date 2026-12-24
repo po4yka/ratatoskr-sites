@@ -20,6 +20,7 @@ use crate::effective::effective_set;
 use crate::events::{self, BuildReport};
 use crate::notes_blobs::{NotesBlobError, NotesBlobReader};
 use crate::notes_index::{IndexError, NotesIndex};
+use crate::notifications;
 use crate::provenance::Provenance;
 use crate::sites_blobs::SitesBlobs;
 
@@ -65,6 +66,9 @@ pub struct BuildJob {
     /// The operations of `operation_ids` that the worker tries again after a transient failure:
     /// such a failure is not reported to them, and they wait for the next try.
     pub retried: Vec<Uuid>,
+    /// `true` when the worker tries the build again after a transient failure, for at least one of
+    /// the requests.
+    pub tried_again: bool,
     /// `true` when only removal requests are among the requests: the build reads the indexed files
     /// that the current release was built from, never the notes index, so it publishes no note
     /// change that the owner did not release.
@@ -78,6 +82,7 @@ impl From<&BuildRequest> for BuildJob {
             operation_ids: request.operation_id.into_iter().collect(),
             explicit: true,
             retried: Vec::new(),
+            tried_again: false,
             from_release: false,
         }
     }
@@ -253,6 +258,15 @@ impl<I: NotesIndex> ReleaseBuilder<I> {
         let owner = owner.ok_or(BuildFailure::SiteNotFound)?;
         let outcome = self.build_site(job, owner).await;
         let transient = outcome.as_ref().is_err_and(BuildFailure::retryable);
+        if let Err(failure) = &outcome
+            && job.operation_ids.is_empty()
+            && !(transient && job.tried_again)
+            && let Err(error) =
+                notifications::rebuild_failed(&self.database, owner, &job.site_id, failure).await
+        {
+            // The state is not stored either, so the next failure is notified.
+            tracing::warn!(%error, site_id = %job.site_id, "a failed rebuild could not be notified");
+        }
         for &operation_id in &job.operation_ids {
             if transient && job.retried.contains(&operation_id) {
                 continue;
@@ -376,7 +390,7 @@ impl<I: NotesIndex> ReleaseBuilder<I> {
         let mut provenance = Provenance::of(&publications, &site).map_err(BuildFailure::Build)?;
         let built = self.render(&site).await?;
         provenance.add_rendered(&publications, &site, &built);
-        self.store(site_id, owner, &built, &provenance).await
+        self.store(job, owner, &built, &provenance).await
     }
 
     /// The files of each vault connection of `rows`: from the notes index, or, for a row that
@@ -479,11 +493,12 @@ impl<I: NotesIndex> ReleaseBuilder<I> {
     /// Store the release unless it is the current one, and make it current.
     async fn store(
         &self,
-        site_id: &str,
+        job: &BuildJob,
         owner: Uuid,
         built: &Built,
         provenance: &Provenance,
     ) -> Result<BuildOutcome, BuildFailure> {
+        let site_id = job.site_id.as_str();
         let (document, release_id) =
             canonical_release(&built.release).map_err(BuildFailure::Build)?;
         let current: Option<String> =
@@ -517,6 +532,9 @@ impl<I: NotesIndex> ReleaseBuilder<I> {
                     .rewrite(&mut transaction, &release_id, built)
                     .await
                     .map_err(BuildFailure::Database)?;
+                notifications::rebuild_succeeded(&mut transaction, site_id)
+                    .await
+                    .map_err(BuildFailure::Database)?;
                 transaction.commit().await.map_err(BuildFailure::Database)?;
             }
             return Ok(BuildOutcome {
@@ -538,7 +556,7 @@ impl<I: NotesIndex> ReleaseBuilder<I> {
                 .await
                 .map_err(BuildFailure::Store)?;
         }
-        self.record(site_id, owner, &release_id, &document, built, provenance)
+        self.record(job, owner, &release_id, &document, built, provenance)
             .await?;
         Ok(BuildOutcome {
             release_id,
@@ -548,16 +566,18 @@ impl<I: NotesIndex> ReleaseBuilder<I> {
 
     /// The rows of the release, the current-release pointer and the outbox row of
     /// `sites.release.published.v1`, in one transaction: a reader sees the previous release or this
-    /// one, and the event exists exactly when the switch does.
+    /// one, and the event exists exactly when the switch does. The notification of the owner, for a
+    /// release that a command asked for, is part of it.
     async fn record(
         &self,
-        site_id: &str,
+        job: &BuildJob,
         owner: Uuid,
         release_id: &str,
         document: &[u8],
         built: &Built,
         provenance: &Provenance,
     ) -> Result<(), BuildFailure> {
+        let site_id = job.site_id.as_str();
         let event_id = Uuid::now_v7();
         let envelope = events::release_published(event_id, owner, release_id, &built.release)
             .map_err(|error| {
@@ -638,6 +658,14 @@ impl<I: NotesIndex> ReleaseBuilder<I> {
         bus::enqueue(&mut transaction, &envelope)
             .await
             .map_err(BuildFailure::Database)?;
+        notifications::rebuild_succeeded(&mut transaction, site_id)
+            .await
+            .map_err(BuildFailure::Database)?;
+        if let Some(&operation_id) = job.operation_ids.first() {
+            notifications::site_published(&mut transaction, owner, site_id, operation_id)
+                .await
+                .map_err(BuildFailure::Database)?;
+        }
         transaction.commit().await.map_err(BuildFailure::Database)
     }
 }

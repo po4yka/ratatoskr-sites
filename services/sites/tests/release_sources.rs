@@ -129,6 +129,7 @@ async fn page_frontmatter_holds_no_publish() -> Outcome {
             operation_ids: Vec::new(),
             explicit: false,
             retried: Vec::new(),
+            tried_again: false,
             from_release: true,
         })
         .await?;
