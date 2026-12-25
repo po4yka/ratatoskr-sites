@@ -1,8 +1,8 @@
 # Deploy files of ratatoskr-sites
 
 This repository ships two units, one per binary. The playbook of `ratatoskr-workspace` installs
-them; the host is frozen, so nothing here runs on it until the owner lifts the freeze
-(`ratatoskr-workspace/docs/DEPLOYMENT_TARGET.md`).
+them, and nothing is deployed from here. Only the top of
+`ratatoskr-workspace/docs/DEPLOYMENT_TARGET.md` says whether the host may be changed.
 
 | File | Purpose |
 |---|---|
