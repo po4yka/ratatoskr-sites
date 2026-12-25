@@ -171,8 +171,10 @@ or the claims of Edge. A changed `openapi/content-delivery.json` also needs a ne
 
 ## Deployment target
 
-**The host is frozen: nothing is deployed to it and nothing on it is changed.** This section is a
-budget for the code. Do not offer to deploy, and do not take the host as the state of this repository.
+**Never deploy from this repository, and do not change the host from here.** The deployment runs from
+`ratatoskr-workspace`. Only the top of its `docs/DEPLOYMENT_TARGET.md` says whether the host may be
+changed. This section is a budget for the code: do not offer to deploy, and do not take the host as
+the state of this repository.
 
 Ratatoskr runs on one machine: a Raspberry Pi 5, `aarch64`, 4 cores, 16 GiB RAM, Debian 12 with glibc
 2.36 and systemd 252, a 16 KiB page size, root moving to an NVMe SSD and every durable byte under
