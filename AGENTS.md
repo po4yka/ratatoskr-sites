@@ -176,8 +176,8 @@ or the claims of Edge. A changed `openapi/content-delivery.json` also needs a ne
 changed. This section is a budget for the code: do not offer to deploy, and do not take the host as
 the state of this repository.
 
-Ratatoskr runs on one machine: a Raspberry Pi 5, `aarch64`, 4 cores, 16 GiB RAM, Debian 12 with glibc
-2.36 and systemd 252, a 16 KiB page size, root moving to an NVMe SSD and every durable byte under
+Ratatoskr runs on one machine: a Raspberry Pi 5, `aarch64`, 4 cores, 16 GiB RAM, Debian 13 with glibc
+2.41 and systemd 257, a 16 KiB page size, root on an SD card and every durable byte on the NVMe SSD under
 `/mnt/nvme`. One systemd unit supervises each binary. There is no orchestrator, pod, replica, rolling
 deployment or secret store. `ratatoskr-workspace/docs/DEPLOYMENT_TARGET.md` has the full description.
 
@@ -192,7 +192,7 @@ deployment or secret store. `ratatoskr-workspace/docs/DEPLOYMENT_TARGET.md` has 
   each unit carries `MemoryMax=`, and every queue, cache, batch and pool has an explicit bound.
 - **Not the boot device.** New durable state gets an absolute path under `/mnt/nvme`, named in the unit.
 - **A dependency may not run here.** Every crate, image and binary needs a `linux/arm64` build against
-  glibc 2.36 that works on 16 KiB pages. `PrivatePIDs=` needs systemd 257 and is not available.
+  glibc 2.36, the floor of the binaries, that works on 16 KiB pages.
 - **No free port.** The domain API is `8100` with operator listener `9472`; the gateway is `8183` with
   `9473`. A compiled default is for a developer machine only. Never widen a bind to `0.0.0.0`.
 - **Reach.** Edge reaches the domain API on loopback, and the API trusts only the claims that Edge
